@@ -71,7 +71,26 @@ nonemoji commit [-e EMOJI] [-m MESSAGE] [-- ...]
 
 本项目代码风格遵循 [PEP 8](https://www.python.org/dev/peps/pep-0008/) 与 [PEP 484](https://www.python.org/dev/peps/pep-0484/) 规范，请确保你的代码风格和项目已有的代码保持一致，变量命名清晰，有适当的注释。
 
-如果是适配 [Telegram Bot API](https://core.telegram.org/bots/api) 的更新，需遵守如下规范：commit 必须仅包含 `api.py` 和 `model.py` 的更改，并使用 :alien: 作为 commit message 的 intention，如 <https://github.com/nonebot/adapter-telegram/commit/b1a06fb2c3fb8a400013b77397aac4293747efba>。若还需要更改适配器内部逻辑以适配该更新，请在同一个 PR 的下一个 commit 包含该更改，并使用 :sparkles: 作为 commit message 的 intention。
+### 更新 Telegram Bot API
+
+`api.py` 和 `model.py` 由 `scripts/generate.py` 生成并随包发布。生成器读取 [telegram-bot-api-spec](https://github.com/PaulSonOfLars/telegram-bot-api-spec) 的 `api.json`，`scripts/telegram.json` 锁定上游提交和 [Telegram 官方文档](https://core.telegram.org/bots/api) 中仅允许 `True` 的字段。
+
+```bash
+# 使用锁定的规范重新生成
+uv run --locked scripts/generate.py
+
+# 检查生成结果，和 CI 使用相同的命令
+uv run --locked scripts/generate.py --check
+
+# 升级时填写上游最新版本号
+uv run --locked scripts/generate.py --version 10.5
+```
+
+指定新版本时，生成器先核对上游版本、官方字段名、类型和必填状态，再更新锁和代码。离线生成时，可以用 `--spec path/to/api.json` 指定锁定提交的本地副本。
+
+请检查差异，特别是文档描述中的枚举、文件参数和新增事件。先提交规范锁和生成器的改动，再单独用 `:alien:` 提交 `api.py` 和 `model.py`。事件解析、消息收发等手写逻辑在同一个 PR 中另用 `:sparkles:` 提交。
+
+API 方法的签名供类型检查和编辑器补全使用。运行时由 NoneBot 分发到 `Bot.call_api`，待 Hook 执行完毕后再根据生成的返回类型解析结果。
 
 如果你要给 `api.py`、`method.py`、`event.py` 添加 docstring，请使用**简体中文**，并注意不要写无用注释。
 
