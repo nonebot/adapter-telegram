@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, Annotated
 from typing_extensions import TypeAliasType
 
 from pydantic import Field, BaseModel
@@ -651,10 +651,8 @@ class RichTextReferenceLink(BaseModel):
 
 
 RichTextList = TypeAliasType("RichTextList", list["RichText"])
-RichText = (
-    str
-    | RichTextList
-    | RichTextBold
+RichTextElement = Annotated[
+    RichTextBold
     | RichTextItalic
     | RichTextUnderline
     | RichTextStrikethrough
@@ -680,8 +678,10 @@ RichText = (
     | RichTextAnchor
     | RichTextAnchorLink
     | RichTextReference
-    | RichTextReferenceLink
-)
+    | RichTextReferenceLink,
+    Field(discriminator="type"),
+]
+RichText = str | RichTextList | RichTextElement
 
 
 class TextQuote(BaseModel):
@@ -872,7 +872,7 @@ class RichBlockThinking(BaseModel):
     text: RichText
 
 
-RichBlock = (
+RichBlock = Annotated[
     RichBlockParagraph
     | RichBlockSectionHeading
     | RichBlockPreformatted
@@ -896,8 +896,9 @@ RichBlock = (
     | RichBlockPhoto
     | RichBlockVideo
     | RichBlockVoiceNote
-    | RichBlockThinking
-)
+    | RichBlockThinking,
+    Field(discriminator="type"),
+]
 
 
 class RichMessage(BaseModel):
@@ -2880,7 +2881,7 @@ class InputRichBlockThinking(BaseModel):
     text: RichText
 
 
-InputRichBlock = (
+InputRichBlock = Annotated[
     InputRichBlockParagraph
     | InputRichBlockSectionHeading
     | InputRichBlockPreformatted
@@ -2904,8 +2905,9 @@ InputRichBlock = (
     | InputRichBlockPhoto
     | InputRichBlockVideo
     | InputRichBlockVoiceNote
-    | InputRichBlockThinking
-)
+    | InputRichBlockThinking,
+    Field(discriminator="type"),
+]
 
 
 class InputRichMessageMedia(BaseModel):
