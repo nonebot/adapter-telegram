@@ -65,6 +65,7 @@ async def test_get_updates_request(app: App, config: BotConfig, expected_url: st
         )
 
     adapter = Adapter(nonebot.get_driver())
+    adapter.adapter_config.proxy = "http://proxy.example.org:8080"
     adapter.request = request  # type: ignore[method-assign]
     bot = Bot(
         adapter,
@@ -76,11 +77,46 @@ async def test_get_updates_request(app: App, config: BotConfig, expected_url: st
 
     assert captured_request is not None
     assert str(captured_request.url) == expected_url
+    assert captured_request.proxy == "http://proxy.example.org:8080"
+    assert captured_request.json == {"timeout": "30"}
     timeout = captured_request.timeout
     assert isinstance(timeout, Timeout)
     assert timeout.read == 35.0
     assert timeout.connect == DEFAULT_TIMEOUT.connect
     assert timeout.total == DEFAULT_TIMEOUT.total
+
+
+async def test_api_error_mapping(app: App, monkeypatch: pytest.MonkeyPatch):
+    import nonebot
+    from nonebot.drivers import Response
+    from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.exception import (
+        ActionFailed,
+        NetworkError,
+        ApiNotAvailable,
+    )
+
+    adapter = Adapter(nonebot.get_driver())
+    bot = Bot(adapter, "123", config=bot_config)
+    responses = iter(
+        [
+            Response(403, content=b'{"ok":false,"description":"Forbidden"}'),
+            Response(404, content=b'{"ok":false,"description":"Not Found"}'),
+            Response(502, content=b"Bad Gateway"),
+        ]
+    )
+
+    async def request(setup):
+        return next(responses)
+
+    monkeypatch.setattr(adapter, "request", request)
+    with pytest.raises(ActionFailed) as error:
+        await bot.get_me()
+    assert error.value.description == "Forbidden"
+    with pytest.raises(ApiNotAvailable):
+        await bot.get_me()
+    with pytest.raises(NetworkError, match="502"):
+        await bot.get_me()
 
 
 @pytest.mark.asyncio

@@ -1,69 +1,18 @@
 import json
 from typing import Any, cast
 import asyncio
-from pathlib import Path
 from typing_extensions import override
 
-import anyio
-from pydantic import BaseModel
-from pydantic_core import to_json
-
-from nonebot.utils import UNSET, escape_tag, logger_wrapper
-from nonebot.drivers import (
-    URL,
-    DEFAULT_TIMEOUT,
-    Driver,
-    Request,
-    Timeout,
-    Response,
-    HTTPServerSetup,
-)
+from nonebot.utils import escape_tag, logger_wrapper
+from nonebot.drivers import URL, Driver, Request, Response, HTTPServerSetup
 from nonebot.adapters import Adapter as BaseAdapter
 
 from .bot import Bot
 from .event import Event
 from .model import Update
 from .config import AdapterConfig
-from .exception import ActionFailed, NetworkError, ApiNotAvailable
-
-
-async def _prepare_params(
-    data: dict[str, Any],
-) -> tuple[dict[str, str], dict[str, tuple[str, bytes]]]:
-    files: dict[str, tuple[str, bytes]] = {}
-
-    async def encode(value: Any, field: str | None = None) -> Any:
-        if isinstance(value, BaseModel):
-            value = value.model_dump(by_alias=True, exclude_none=True)
-        if isinstance(value, dict):
-            return {k: await encode(v) for k, v in value.items() if v is not None}
-        if isinstance(value, list):
-            return [await encode(item) for item in value]
-
-        # multipart 字段名和文件名分开，允许同名附件。
-        part = field or f"upload{len(files)}"
-        if isinstance(value, Path):
-            files[part] = (value.name, await anyio.Path(value).read_bytes())
-        elif isinstance(value, bytes):
-            suffix = ".gif" if value.startswith((b"GIF87a", b"GIF89a")) else ""
-            files[part] = (part + suffix, value)
-        elif (
-            isinstance(value, tuple) and len(value) == 2 and isinstance(value[1], bytes)
-        ):
-            files[part] = value
-        else:
-            return value
-        return None if field else f"attach://{part}"
-
-    params = {}
-    for key, value in data.items():
-        if value is None:
-            continue
-        value = await encode(value, key)
-        if value is not None:
-            params[key] = value if isinstance(value, str) else to_json(value).decode()
-    return params, files
-
+from .request import build_request, parse_response
+from .exception import NetworkError
 
 log = logger_wrapper("Telegram")
 
@@ -194,49 +143,13 @@ class Adapter(BaseAdapter):
                 self.setup_polling(bot)
 
     @override
-    async def _call_api(self, bot: Bot, api: str, **data) -> Any:
-        # 将方法名称改为驼峰式
-        api = api.split("_", maxsplit=1)[0] + "".join(
-            s.capitalize() for s in api.split("_")[1:]
+    async def _call_api(self, bot: Bot, api: str, **data: object) -> object:
+        request = await build_request(
+            bot.bot_config, api, data, proxy=self.adapter_config.proxy
         )
-        request_timeout = UNSET
-        if api == "getUpdates":
-            timeout = data.get("timeout")
-            if not isinstance(timeout, bool) and isinstance(timeout, int | float):
-                # Telegram timeout is server-side long polling; the HTTP read
-                # timeout must be slightly longer.
-                request_timeout = Timeout(
-                    total=DEFAULT_TIMEOUT.total,
-                    connect=DEFAULT_TIMEOUT.connect,
-                    read=float(timeout) + 5,
-                )
-
-        data, files = await _prepare_params(data)
-        log("DEBUG", f"Calling API <y>{api}</y>")
-        log("DEBUG", f"Calling API <y>{escape_tag(str(data))}</y>")
-        test = "/test" if bot.bot_config.is_test else ""
-        request = Request(
-            "POST",
-            f"{bot.bot_config.api_server}bot{bot.bot_config.token}{test}/{api}",
-            data=data if files else None,
-            json=data if not files else None,
-            files=files,  # type: ignore
-            timeout=request_timeout,
-            proxy=self.adapter_config.proxy,
-        )
+        log("DEBUG", f"Calling API <y>{escape_tag(api)}</y>")
         try:
             response = await self.request(request)
         except Exception as e:
             raise NetworkError("HTTP request failed") from e
-
-        if not response.content:
-            raise ValueError("Empty response")
-        if 200 <= response.status_code < 300:
-            return json.loads(response.content)["result"]
-        if 400 <= response.status_code < 404:
-            raise ActionFailed(json.loads(response.content)["description"])
-        if response.status_code == 404:
-            raise ApiNotAvailable
-        raise NetworkError(
-            f"Received unexpected {response.status_code} {response.content}"
-        )
+        return parse_response(response)
