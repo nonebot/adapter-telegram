@@ -5,8 +5,7 @@ from typing_extensions import override
 from typing import Any, Union, Optional, cast
 
 import anyio
-from pydantic.main import BaseModel
-from pydantic.json import pydantic_encoder
+from pydantic_core import to_json
 from nonebot.utils import UNSET, escape_tag, logger_wrapper
 from nonebot.drivers import (
     URL,
@@ -239,16 +238,9 @@ class Adapter(BaseAdapter):
         # 最后处理 data 以符合 DataTypes
         for key in data:
             if not isinstance(data[key], str):
-                data[key] = json.dumps(
-                    data[key],
-                    default=(
-                        lambda o: (
-                            o.model_dump(exclude_none=True)
-                            if isinstance(o, BaseModel)
-                            else pydantic_encoder(o)
-                        )
-                    ),
-                )
+                data[key] = to_json(
+                    data[key], by_alias=False, exclude_none=True
+                ).decode()
 
         log("DEBUG", f"Calling API <y>{api}</y>")
         log("DEBUG", f"Calling API <y>{escape_tag(str(data))}</y>")
