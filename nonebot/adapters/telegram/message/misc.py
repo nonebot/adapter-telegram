@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Self, Literal
 from collections.abc import Sequence
 from typing_extensions import override
 
@@ -61,6 +61,17 @@ class Location(MessageSegment):
         self.heading = heading
         self.proximity_alert_radius = proximity_alert_radius
 
+    @classmethod
+    def from_telegram(cls, location: model.Location) -> Self:
+        return cls(
+            location.latitude,
+            location.longitude,
+            horizontal_accuracy=location.horizontal_accuracy,
+            live_period=location.live_period,
+            heading=location.heading,
+            proximity_alert_radius=location.proximity_alert_radius,
+        )
+
 
 class Venue(MessageSegment):
     type = "venue"
@@ -86,6 +97,19 @@ class Venue(MessageSegment):
         self.google_place_id = google_place_id
         self.google_place_type = google_place_type
 
+    @classmethod
+    def from_telegram(cls, venue: model.Venue) -> Self:
+        return cls(
+            venue.location.latitude,
+            venue.location.longitude,
+            venue.title,
+            venue.address,
+            foursquare_id=venue.foursquare_id,
+            foursquare_type=venue.foursquare_type,
+            google_place_id=venue.google_place_id,
+            google_place_type=venue.google_place_type,
+        )
+
 
 class Contact(MessageSegment):
     type = "contact"
@@ -101,6 +125,12 @@ class Contact(MessageSegment):
         self.first_name = first_name
         self.last_name = last_name
         self.vcard = vcard
+
+    @classmethod
+    def from_telegram(cls, contact: model.Contact) -> Self:
+        return cls(
+            contact.phone_number, contact.first_name, contact.last_name, contact.vcard
+        )
 
 
 class Poll(MessageSegment):
@@ -132,6 +162,20 @@ class Poll(MessageSegment):
         self.explanation = explanation
         self.open_period = open_period
         self.close_date = close_date
+
+    @classmethod
+    def from_telegram(cls, poll: model.Poll) -> Self:
+        return cls(
+            poll.question,
+            poll.options,
+            poll_type=poll.type,
+            is_anonymous=poll.is_anonymous,
+            allows_multiple_answers=poll.allows_multiple_answers,
+            correct_option_ids=poll.correct_option_ids,
+            explanation=poll.explanation,
+            open_period=poll.open_period,
+            close_date=poll.close_date,
+        )
 
     @override
     def send_params(self) -> dict[str, object]:
@@ -231,6 +275,16 @@ class Widget(MessageSegment):
         self.height = height
         self.public_data = public_data
         self.chat_data = chat_data
+
+    @classmethod
+    def from_telegram(cls, widget: model.Widget) -> Self:
+        return cls(
+            widget.html,
+            width=widget.width,
+            height=widget.height,
+            public_data=widget.public_data,
+            chat_data=widget.chat_data,
+        )
 
 
 class SharedWidget(MessageSegment):

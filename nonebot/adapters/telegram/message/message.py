@@ -81,144 +81,9 @@ class Message(BaseMessage[MessageSegment]):
                 Entity.from_telegram_entities(source.caption, source.caption_entities)
             )
 
-        spoiler = source.has_media_spoiler
-        above = source.show_caption_above_media
-        # 优先使用动图、动态照片和场所，跳过 Telegram 同时提供的兼容字段。
-        if animation := source.animation:
-            message.append(
-                Animation(
-                    animation.file_id,
-                    thumbnail=_file_id(animation.thumbnail),
-                    width=animation.width,
-                    height=animation.height,
-                    duration=animation.duration,
-                    has_spoiler=spoiler,
-                    show_caption_above_media=above,
-                )
-            )
-        elif live := source.live_photo:
-            photos = live.photo or source.photo
-            message.append(
-                LivePhoto(
-                    live.file_id,
-                    photos[-1].file_id if photos else None,
-                    has_spoiler=spoiler,
-                    show_caption_above_media=above,
-                )
-            )
-        elif photos := source.photo:
-            message.append(
-                Photo(
-                    photos[-1].file_id,
-                    has_spoiler=spoiler,
-                    show_caption_above_media=above,
-                )
-            )
-        elif video := source.video:
-            message.append(
-                Video(
-                    video.file_id,
-                    thumbnail=_file_id(video.thumbnail),
-                    cover=video.cover[-1].file_id if video.cover else None,
-                    start_timestamp=video.start_timestamp,
-                    width=video.width,
-                    height=video.height,
-                    duration=video.duration,
-                    has_spoiler=spoiler,
-                    show_caption_above_media=above,
-                )
-            )
-        elif audio := source.audio:
-            message.append(
-                Audio(
-                    audio.file_id,
-                    thumbnail=_file_id(audio.thumbnail),
-                    duration=audio.duration,
-                    performer=audio.performer,
-                    title=audio.title,
-                )
-            )
-        elif doc := source.document:
-            message.append(Document(doc.file_id, thumbnail=_file_id(doc.thumbnail)))
-        elif voice := source.voice:
-            message.append(Voice(voice.file_id, duration=voice.duration))
-        elif sticker := source.sticker:
-            message.append(Sticker(sticker.file_id, emoji=sticker.emoji))
-        elif note := source.video_note:
-            message.append(
-                VideoNote(
-                    note.file_id,
-                    thumbnail=_file_id(note.thumbnail),
-                    duration=note.duration,
-                    length=note.length,
-                )
-            )
-        elif venue := source.venue:
-            message.append(
-                Venue(
-                    venue.location.latitude,
-                    venue.location.longitude,
-                    venue.title,
-                    venue.address,
-                    foursquare_id=venue.foursquare_id,
-                    foursquare_type=venue.foursquare_type,
-                    google_place_id=venue.google_place_id,
-                    google_place_type=venue.google_place_type,
-                )
-            )
-        elif location := source.location:
-            message.append(Location(**location.model_dump()))
-        elif contact := source.contact:
-            message.append(
-                Contact(
-                    contact.phone_number,
-                    contact.first_name,
-                    contact.last_name,
-                    contact.vcard,
-                )
-            )
-        elif dice := source.dice:
-            message.append(Dice(dice.emoji, value=dice.value))
-        elif rich := source.rich_message:
-            message.append(RichMessage(rich))
-        elif paid := source.paid_media:
-            message.append(PaidMedia(paid.star_count, paid.paid_media))
-        elif widget := source.widget:
-            message.append(
-                Widget(
-                    widget.html,
-                    width=widget.width,
-                    height=widget.height,
-                    public_data=widget.public_data,
-                    chat_data=widget.chat_data,
-                )
-            )
-        elif checklist := source.checklist:
-            message.append(Checklist(checklist))
-        elif poll := source.poll:
-            message.append(
-                Poll(
-                    poll.question,
-                    poll.options,
-                    poll_type=poll.type,
-                    is_anonymous=poll.is_anonymous,
-                    allows_multiple_answers=poll.allows_multiple_answers,
-                    correct_option_ids=poll.correct_option_ids,
-                    explanation=poll.explanation,
-                    open_period=poll.open_period,
-                    close_date=poll.close_date,
-                )
-            )
-        elif game := source.game:
-            message.append(Game(game))
-        elif invoice := source.invoice:
-            message.append(Invoice(invoice))
-        elif story := source.story:
-            message.append(Story(story))
-        elif giveaway := source.giveaway:
-            message.append(Giveaway(giveaway))
-        elif winners := source.giveaway_winners:
-            message.append(GiveawayWinners(winners))
+        content = _parse_content(source)
+        if content is not None:
+            message.append(content)
         return message
 
     def to_api(
@@ -280,5 +145,52 @@ class Message(BaseMessage[MessageSegment]):
         return "send_media_group", params
 
 
-def _file_id(photo: model.PhotoSize | None) -> str | None:
-    return photo.file_id if photo else None
+def _parse_content(source: model.Message) -> MessageSegment | None:
+    # Telegram 同时提供兼容字段，优先匹配 animation、live_photo 和 venue。
+    if animation := source.animation:
+        return Animation.from_telegram(animation, source)
+    if live := source.live_photo:
+        return LivePhoto.from_telegram(live, source)
+    if photos := source.photo:
+        return Photo.from_telegram(photos, source)
+    if video := source.video:
+        return Video.from_telegram(video, source)
+    if audio := source.audio:
+        return Audio.from_telegram(audio)
+    if document := source.document:
+        return Document.from_telegram(document)
+    if voice := source.voice:
+        return Voice(voice.file_id, duration=voice.duration)
+    if sticker := source.sticker:
+        return Sticker(sticker.file_id, emoji=sticker.emoji)
+    if note := source.video_note:
+        return VideoNote.from_telegram(note)
+    if venue := source.venue:
+        return Venue.from_telegram(venue)
+    if location := source.location:
+        return Location.from_telegram(location)
+    if contact := source.contact:
+        return Contact.from_telegram(contact)
+    if dice := source.dice:
+        return Dice(dice.emoji, value=dice.value)
+    if rich := source.rich_message:
+        return RichMessage(rich)
+    if paid := source.paid_media:
+        return PaidMedia(paid.star_count, paid.paid_media)
+    if widget := source.widget:
+        return Widget.from_telegram(widget)
+    if checklist := source.checklist:
+        return Checklist(checklist)
+    if poll := source.poll:
+        return Poll.from_telegram(poll)
+    if game := source.game:
+        return Game(game)
+    if invoice := source.invoice:
+        return Invoice(invoice)
+    if story := source.story:
+        return Story(story)
+    if giveaway := source.giveaway:
+        return Giveaway(giveaway)
+    if winners := source.giveaway_winners:
+        return GiveawayWinners(winners)
+    return None
