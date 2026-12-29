@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Literal, Annotated
 from typing_extensions import TypeAliasType
 
-from pydantic import Field, BaseModel
+from pydantic import Field, BaseModel, ConfigDict
 
 ParseMode = Literal["MarkdownV2", "Markdown", "HTML"]
 InputFile = bytes | tuple[str, bytes]
@@ -1044,6 +1044,9 @@ class UniqueGiftBackdrop(BaseModel):
 
 
 class UniqueGiftColors(BaseModel):
+    # Pydantic 2.7–2.9 默认保留整个 model_ 前缀，Telegram 使用这个前缀表示礼物模型。
+    model_config = ConfigDict(protected_namespaces=("model_validate", "model_dump"))
+
     model_custom_emoji_id: str
     symbol_custom_emoji_id: str
     light_theme_main_color: int
