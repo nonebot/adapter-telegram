@@ -21,8 +21,44 @@ await bot.set_my_settings(callback_query_mode="default")
 
 - `bot.get_me()` 返回 `BotFullInfo`，机器人功能开关从 `User` 移至这里。适配器会识别 `active_usernames` 中的群聊指名命令。
 - `event.reply_to_message` 是 Telegram 的 `model.Message`，可以直接读取 `.text`、`.from_` 等字段。`event.telegram_model` 保留原始 `Update` 的结构。
-- 回复消息使用 `Reply.reply(message_id)` 或 `reply_parameters=ReplyParameters(message_id=...)`。投票的正确选项改用 `correct_option_ids` 列表。
+- 回复消息使用 `Reply(message_id)` 或 `reply_parameters=ReplyParameters(message_id=...)`。投票的正确选项改用 `correct_option_ids` 列表。
 - 接收访客消息时，`bot.send(event, "你好")` 会通过 `answerGuestQuery` 回答。其他结果类型可以直接用 `bot.answer_guest_query(guest_query_id=..., result=...)`。
+
+## 使用强类型消息段
+
+从 `nonebot.adapters.telegram.message` 导入具体类型，直接构造消息段并用 `+` 组合：
+
+```python
+from pathlib import Path
+
+from nonebot.adapters.telegram.message import Bold, Photo, Reply, Text, Video
+
+await bot.send(event, Reply(event.message_id) + Photo(Path("photo.jpg")) + Bold("说明"))
+await bot.send(event, Video("video_file_id", cover=Path("cover.jpg")) + Text("视频"))
+```
+
+本地文件请用 `pathlib.Path`。字符串表示 Telegram `file_id` 或 URL，字节上传可用 `bytes` 或 `(文件名, bytes)`。这些规则也适用于原生 API 和相册里的附件。
+
+| 旧写法 | 新写法 |
+| --- | --- |
+| `File.photo("logo.png")` | `Photo(Path("logo.png"))` |
+| `Entity.bold("标题")` | `Bold("标题")` |
+| `MessageSegment.location(31.2, 121.4)` | `Location(31.2, 121.4)` |
+| `MessageSegment.poll("选择", ["A", "B"], type="quiz")` | `Poll("选择", ["A", "B"], poll_type="quiz")` |
+| `Reply.reply(123)` | `Reply(123)` |
+
+接收消息时可以直接匹配类型和字段，也可以继续用 `message["photo"]` 筛选：
+
+```python
+for segment in event.get_message():
+    match segment:
+        case Photo(file=file_id):
+            await bot.send(event, Photo(file_id))
+        case Video(file=file_id, cover=cover):
+            await bot.send(event, Video(file_id, cover=cover))
+```
+
+`Photo`、`Video`、`LivePhoto`、`Audio` 和 `Document` 属于 `AlbumMedia`。组合多个媒体段会发送相册；音频或文档需要各自同类组图。`media_group_caption_index` 指定哪一项携带说明文字，默认是第一项。
 
 ## 申请一个 Telegram 机器人
 
@@ -154,9 +190,9 @@ nb run
 - 如何发图/回复/下载文件？  
   **看[示例](./example)**，示例里没有可以提 Issue。
 - 如何发送 GIF？
-  用 `File.animation(data)` 发送动图，也可以传入 `("demo.gif", data)` 指定文件名。[Telegram 会把 GIF 动图转成 MPEG-4](https://telegram.org/blog/gif-revolution)。如需发送原文件，用 `File.document(("demo.gif", data))` 并在 `bot.send` 中设置 `disable_content_type_detection=True`。参见 [GIF 示例](./example/photo.py)。
+  用 `Animation(data)` 发送动图，也可以传入 `("demo.gif", data)` 指定文件名。[Telegram 会把 GIF 动图转成 MPEG-4](https://telegram.org/blog/gif-revolution)。如需发送原文件，用 `Document(("demo.gif", data), disable_content_type_detection=True)`。参见 [GIF 示例](./example/photo.py)。
 - 如何发送 Emoji？
-  普通表情直接写进字符串。自定义表情用 `Entity.custom_emoji(text, custom_emoji_id)`，其中 `text` 是备用的普通表情。参见[发送示例](./example/sendxxx.py)和 [Telegram 的使用条件](https://core.telegram.org/bots/api#formatting-options)。
+  普通表情直接写进字符串。自定义表情用 `CustomEmoji(text, custom_emoji_id)`，其中 `text` 是备用的普通表情。参见[发送示例](./example/sendxxx.py)和 [Telegram 的使用条件](https://core.telegram.org/bots/api#formatting-options)。
 - 点击按钮后如何用 `got` 继续提问？
   当 `CallbackQueryEvent` 带有 `message` 时，`got` 会在原聊天中发送提示，群聊里由点击按钮的用户在同一话题中回复。对于仅带 `inline_message_id` 的回调，Telegram 未提供聊天地址，可用 `bot.answer_callback_query(callback_query_id=event.id, text="...")` 回应点击。
 - 日志里有一堆 NetworkError 怎么办？  

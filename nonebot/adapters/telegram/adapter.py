@@ -1,7 +1,7 @@
 import json
 from typing import Any, cast
 import asyncio
-from os.path import isfile
+from pathlib import Path
 from typing_extensions import override
 
 import anyio
@@ -25,61 +25,40 @@ from .event import Event
 from .config import AdapterConfig
 from .exception import ActionFailed, NetworkError, ApiNotAvailable
 
-# Only file parameters may interpret strings as local paths. In particular,
-# `sticker` in deleteStickerFromSet and similar methods is always a file_id.
-_FILE_PARAMS = {
-    "setWebhook": {"certificate"},
-    "sendPhoto": {"photo"},
-    "sendLivePhoto": {"live_photo", "photo"},
-    "sendAudio": {"audio", "thumbnail"},
-    "sendDocument": {"document", "thumbnail"},
-    "sendVideo": {"video", "thumbnail", "cover"},
-    "sendAnimation": {"animation", "thumbnail"},
-    "sendVoice": {"voice"},
-    "sendVideoNote": {"video_note", "thumbnail"},
-    "setChatPhoto": {"photo"},
-    "sendSticker": {"sticker"},
-    "uploadStickerFile": {"sticker"},
-    "setStickerSetThumbnail": {"thumbnail"},
-}
-_FILE_FIELDS = {"media", "thumbnail", "cover", "photo", "animation", "video", "sticker"}
-
 
 async def _prepare_params(
-    api: str, data: dict[str, Any]
+    data: dict[str, Any],
 ) -> tuple[dict[str, str], dict[str, tuple[str, bytes]]]:
     files: dict[str, tuple[str, bytes]] = {}
-    direct_fields = _FILE_PARAMS.get(api, ())
 
-    async def encode(value: Any, key: str = "", *, direct: bool = False) -> Any:
+    async def encode(value: Any, field: str | None = None) -> Any:
         if isinstance(value, BaseModel):
             value = value.model_dump(by_alias=True, exclude_none=True)
         if isinstance(value, dict):
-            return {k: await encode(v, k) for k, v in value.items() if v is not None}
+            return {k: await encode(v) for k, v in value.items() if v is not None}
         if isinstance(value, list):
             return [await encode(item) for item in value]
 
-        if key not in (direct_fields if direct else _FILE_FIELDS):
-            return value
-        if isinstance(value, str):
-            if "://" in value or not await anyio.to_thread.run_sync(isfile, value):
-                return value
-            path = anyio.Path(value)
-            value = (path.name, await path.read_bytes())
-
-        # Multipart part names are independent of filenames, which can repeat.
-        part = key if direct else f"upload{len(files)}"
-        if isinstance(value, bytes):
+        # multipart 字段名和文件名分开，允许同名附件。
+        part = field or f"upload{len(files)}"
+        if isinstance(value, Path):
+            files[part] = (value.name, await anyio.Path(value).read_bytes())
+        elif isinstance(value, bytes):
             suffix = ".gif" if value.startswith((b"GIF87a", b"GIF89a")) else ""
-            value = (part + suffix, value)
-        files[part] = value
-        return None if direct else f"attach://{part}"
+            files[part] = (part + suffix, value)
+        elif (
+            isinstance(value, tuple) and len(value) == 2 and isinstance(value[1], bytes)
+        ):
+            files[part] = value
+        else:
+            return value
+        return None if field else f"attach://{part}"
 
     params = {}
     for key, value in data.items():
         if value is None:
             continue
-        value = await encode(value, key, direct=True)
+        value = await encode(value, key)
         if value is not None:
             params[key] = value if isinstance(value, str) else to_json(value).decode()
     return params, files
@@ -238,7 +217,7 @@ class Adapter(BaseAdapter):
                     read=float(timeout) + 5,
                 )
 
-        data, files = await _prepare_params(api, data)
+        data, files = await _prepare_params(data)
         log("DEBUG", f"Calling API <y>{api}</y>")
         log("DEBUG", f"Calling API <y>{escape_tag(str(data))}</y>")
         test = "/test" if bot.bot_config.is_test else ""

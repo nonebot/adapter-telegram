@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 强类型消息段
+
+- **破坏性变更**：用 `Photo`、`Video`、`Bold`、`Reply` 等具体类型替代静态工厂。收发共用消息段类型，支持属性访问、模式匹配及 `message["photo"]` 筛选。
+- **破坏性变更**：本地文件改用 `pathlib.Path`，字符串仅表示 `file_id` 或 URL。详见[消息段迁移示例](./MANUAL.md#使用强类型消息段)。
+
 ### 适配 Telegram Bot API 10.5
 
 - 更新 Bot API 方法、数据模型和事件，支持富消息、动态照片、付费媒体、清单、组件及访客消息。轮询和 Webhook 可按机器人配置 `allowed_updates`。

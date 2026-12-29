@@ -48,16 +48,33 @@ async def test_direct_files_and_paths(uploads, tmp_path: Path):
     path = tmp_path / "image.jpg"
     path.write_bytes(b"image")
     request = await uploads(
-        "send_video_note", chat_id=1, video_note=b"video", thumbnail=str(path)
+        "send_video_note", chat_id=1, video_note=b"video", thumbnail=path
     )
     assert request.data == {"chat_id": "1"}
     files = dict(request.files)
     assert files["video_note"][1] == b"video"
     assert files["thumbnail"] == ("image.jpg", b"image", None)
 
+    request = await uploads("send_photo", photo=str(path))
+    assert request.files is None
+    assert request.json == {"photo": str(path)}
+
     request = await uploads("delete_sticker_from_set", sticker=str(path))
     assert request.files is None
     assert request.json == {"sticker": str(path)}
+
+
+async def test_nested_path_and_remote_id_are_distinct(uploads, tmp_path: Path):
+    path = tmp_path / "clip.mp4"
+    path.write_bytes(b"clip")
+    video = InputMediaVideo(media=path, cover=str(path))
+    request = await uploads("edit_message_media", media=video)
+    media = json.loads(request.data["media"])
+    assert media["cover"] == str(path)
+    assert request.files == [
+        (media["media"].removeprefix("attach://"), ("clip.mp4", b"clip", None))
+    ]
+    assert video.media == path
 
 
 async def test_reusable_media_with_duplicate_filenames(uploads, tmp_path: Path):
