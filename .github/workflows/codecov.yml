@@ -10,6 +10,7 @@ on:
       - "pyproject.toml"
       - "uv.lock"
       - "nonebot/adapters/telegram/**"
+      - "scripts/generate.py"
       - "tests/**"
 
 jobs:

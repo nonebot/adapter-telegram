@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### API 自动生成
 
-- 从锁定的 Telegram Bot API 规范生成模型、方法签名、官方文档链接和返回类型，CI 检查生成结果。
+- 直接从 Telegram 官方文档生成模型、方法签名、官方文档链接和返回类型。每日检查上游变更，发现差异后自动提交更新 PR。
 - 原生方法使用 NoneBot 的动态分发。`bot.get_me()` 和 `bot.call_api("get_me")` 保持相同的返回类型，方法签名供静态类型检查使用。
 
 ### 强类型消息段

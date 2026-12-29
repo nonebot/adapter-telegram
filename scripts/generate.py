@@ -1,8 +1,8 @@
-"""从 telegram-bot-api-spec 生成 Telegram 模型和 NoneBot 的 API 类型声明。"""
+"""从 Telegram 官方 Bot API 文档生成模型和 NoneBot 的 API 类型声明。"""
 
 import re
 import sys
-import json
+from html import unescape
 from typing import Annotated
 import keyword
 from pathlib import Path
@@ -15,8 +15,6 @@ from pydantic import BaseModel, StringConstraints
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "nonebot/adapters/telegram"
-LOCK = Path(__file__).with_name("telegram.json")
-REPO = "https://api.github.com/repos/PaulSonOfLars/telegram-bot-api-spec"
 DOCS = "https://core.telegram.org/bots/api"
 
 
@@ -26,86 +24,26 @@ TypeName = Annotated[str, StringConstraints(pattern=r"^(?:Array of )*[A-Za-z_]\w
 
 class Field(BaseModel):
     name: Identifier
-    types: list[TypeName]
+    types: list[Identifier]
+    dimensions: int
     required: bool
     description: str
 
 
 class TelegramType(BaseModel):
     fields: list[Field] = []
-    subtypes: list[TypeName] = []
+    subtypes: list[Identifier] = []
 
 
 class Method(BaseModel):
     fields: list[Field] = []
     returns: list[TypeName]
-    description: list[str]
 
 
 class Spec(BaseModel):
     version: str
     types: dict[Identifier, TelegramType]
     methods: dict[Identifier, Method]
-
-
-class Source(BaseModel):
-    version: str
-    revision: str
-    true_fields: dict[str, list[str]]
-
-
-def fetch_spec(revision: str) -> Spec:
-    response = httpx.get(
-        f"{REPO}/contents/api.json",
-        params={"ref": revision},
-        headers={"Accept": "application/vnd.github.raw+json"},
-        timeout=30,
-    )
-    response.raise_for_status()
-    return Spec.model_validate_json(response.content)
-
-
-def check_reference(spec: Spec, html: str) -> dict[str, list[str]]:
-    """核对官网表格，补回上游 JSON 合并进 Boolean 的 True 类型。"""
-    current = re.search(r"<strong>(Bot API [\d.]+)</strong>", html)
-    if not current or current[1] != spec.version:
-        raise ValueError(f"官方文档版本与 {spec.version} 不符")
-    sections = dict(
-        re.findall(r"<h4>[^\n]*?</a>(\w+)</h4>(.*?)(?=<h[34]>|\Z)", html, re.S)
-    )
-    definitions = spec.types | spec.methods
-    if sections.keys() != definitions.keys():
-        raise ValueError(
-            f"官方文档与规范的条目差异：{sections.keys() ^ definitions.keys()}"
-        )
-    flags = {}
-    for name, item in definitions.items():
-        rows = re.findall(
-            r"<tr>\s*<td>(\w+)</td>\s*<td>(.*?)</td>\s*<td>(.*?)</td>",
-            sections[name],
-            re.S,
-        )
-        if len(rows) != len(item.fields):
-            raise ValueError(f"{name} 的字段数量与官方文档不一致")
-        for (key, kind, hint), field in zip(rows, item.fields, strict=True):
-            kind = re.sub(r"<[^>]+>", "", kind)
-            required = (
-                hint == "Yes"
-                if isinstance(item, Method)
-                else not hint.startswith("<em>Optional</em>")
-            )
-            if kind == "True":
-                flags.setdefault(name, []).append(key)
-                kind = "Boolean"
-            expected = " or ".join(field.types)
-            if (name, key) == ("sendMediaGroup", "media"):
-                elements = [t.removeprefix("Array of ") for t in field.types]
-                expected = (
-                    "Array of " + ", ".join(elements[:-1]) + " and " + elements[-1]
-                )
-            if (key, kind, required) != (field.name, expected, field.required):
-                raise ValueError(f"{name}.{key} 的字段、类型或必填状态与官方文档不一致")
-    return flags
 
 
 PRIMITIVES = {
@@ -117,6 +55,82 @@ PRIMITIVES = {
 }
 
 
+def text(fragment: str) -> str:
+    # 文档里的骰子等表情由图片展示，字符保存在 alt 属性里。
+    fragment = re.sub(r'<img\b[^>]*\balt="([^"]*)"[^>]*>', r"\1", fragment)
+    plain = unescape(re.sub(r"<[^>]+>", "", fragment))
+    return " ".join(plain.split()).replace("“", '"').replace("”", '"')
+
+
+def parse_fields(table: str, *, method: bool) -> list[Field]:
+    fields = []
+    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", table, re.S):
+        cells = [text(cell) for cell in re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.S)]
+        if not cells:
+            continue
+        if method:
+            name, kind, requirement, description = cells
+            required = requirement == "Yes"
+        else:
+            name, kind, description = cells
+            required = not description.startswith("Optional.")
+        # 相册的多种媒体共用一个 Array of 前缀；键盘等字段则有多层数组。
+        dimensions = 0
+        while kind.startswith("Array of "):
+            dimensions += 1
+            kind = kind.removeprefix("Array of ")
+        fields.append(
+            Field(
+                name=name,
+                types=re.split(r", | and | or ", kind),
+                dimensions=dimensions,
+                required=required,
+                description=description,
+            )
+        )
+    return fields
+
+
+def parse_returns(description: str, names: set[str]) -> list[str]:
+    # 返回值写在说明段落里。编辑消息等方法会用分号分隔两种成功结果。
+    returns = []
+    for clause in re.split(r"(?<=[.;])\s+", description):
+        if not re.search(r"\breturn(?:s|ed)?\b", clause, re.I):
+            continue
+        for prefix, name in re.findall(r"\b(Array of )?([A-Z]\w*)\b", clause):
+            if name in names or name in PRIMITIVES:
+                returns.append(prefix + name)
+    return list(dict.fromkeys(returns))
+
+
+def parse_document(html: str) -> Spec:
+    version = re.search(r"<strong>Bot API (\d+\.\d+)</strong>", html)
+    if not version:
+        raise ValueError("官方文档中缺少 Bot API 版本号")
+    sections = {}
+    for heading, section in re.findall(
+        r"<h4\b[^>]*>(.*?)</h4>(.*?)(?=<h[34]\b|\Z)", html, re.S
+    ):
+        name = text(heading)
+        if re.fullmatch(r"[A-Za-z]\w*", name):
+            sections[name] = section
+    names = {name for name in sections if name[0].isupper()}
+    types = {}
+    methods = {}
+    for name, section in sections.items():
+        intro, _, table = section.partition("<table")
+        fields = parse_fields(table, method=name not in names)
+        if name not in names:
+            returns = parse_returns(text(intro), names)
+            if not returns:
+                raise ValueError(f"无法识别 {name} 的返回类型")
+            methods[name] = Method(fields=fields, returns=returns)
+        else:
+            subtypes = re.findall(r'<li>\s*<a href="#\w+">(\w+)</a>', intro)
+            types[name] = TelegramType(fields=fields, subtypes=subtypes)
+    return Spec(version=version[1], types=types, methods=methods)
+
+
 def python_type(name: str) -> str:
     if name.startswith("Array of "):
         return f"list[{python_type(name.removeprefix('Array of '))}]"
@@ -124,9 +138,7 @@ def python_type(name: str) -> str:
 
 
 def literal(values: Iterable[str]) -> str:
-    options = ", ".join(
-        json.dumps(v, ensure_ascii=False) for v in dict.fromkeys(values)
-    )
+    options = ", ".join(map(repr, dict.fromkeys(values)))
     return f"Literal[{options}]"
 
 
@@ -156,19 +168,15 @@ ENUM_FIELDS = {
 }
 
 
-def declaration(owner: str, field: Field, source: Source, defined: set[str]) -> str:
+def declaration(owner: str, field: Field, defined: set[str]) -> str:
     name = field.name
     description = field.description
     annotation = " | ".join(map(python_type, field.types))
     default = ""
-    if name in source.true_fields.get(owner, ()):
-        annotation, default = "Literal[True]", "True"
+    if field.types == ["True"]:
+        default = "True"
     elif (owner, name) == ("InaccessibleMessage", "date"):
         annotation, default = "Literal[0]", "0"
-    elif (owner, name) == ("sendMediaGroup", "media"):
-        # 同一个相册可以混合多种媒体。
-        items = " | ".join(t.removeprefix("Array of ") for t in field.types)
-        annotation = f"list[{items}]"
     elif field.types == ["String"]:
         if "attach://" in description:
             annotation = "str | InputFile"
@@ -183,23 +191,25 @@ def declaration(owner: str, field: Field, source: Source, defined: set[str]) -> 
         elif name in {"type", "status", "source"} and (
             tag := re.search(r'(?:always|must be) "?([a-z0-9_]+)"?\.?$', description)
         ):
-            annotation, default = literal([tag[1]]), json.dumps(tag[1])
+            annotation, default = literal([tag[1]]), repr(tag[1])
         elif name in ENUM_FIELDS:
             options = re.findall(r'"([^"\n]+)"', description)
             if len(options) > 1:
                 annotation = literal(options)
+    for _ in range(field.dimensions):
+        annotation = f"list[{annotation}]"
     if not field.required:
         annotation += " | None"
         default = "None"
     if keyword.iskeyword(name):
         default = f'Field({default + ", " if default else ""}alias="{name}")'
         name += "_"
-    if any(t.replace("Array of ", "") not in defined for t in field.types):
-        annotation = json.dumps(annotation)
+    if any(t not in defined for t in field.types):
+        annotation = repr(annotation)
     return f"{name}: {annotation}" + (f" = {default}" if default else "")
 
 
-def render_models(spec: Spec, source: Source) -> str:
+def render_models(spec: Spec) -> str:
     dice = next(f for f in spec.methods["sendDice"].fields if f.name == "emoji")
     emoji = literal(re.findall(r'"([^"\n]+)"', dice.description))
     action = next(
@@ -225,16 +235,15 @@ def render_models(spec: Spec, source: Source) -> str:
         visiting.add(name)
         item = spec.types[name]
         for ref in item.subtypes or [t for f in item.fields for t in f.types]:
-            emit(ref.replace("Array of ", ""))
+            emit(ref)
 
         if name == "MaybeInaccessibleMessage" and "Message" not in defined:
             # Message.pinned_message 也引用这个联合，等 Message 定义后再声明。
             visiting.remove(name)
             return
         if name == "RichText":
-            nodes = " | ".join(
-                t for t in item.subtypes if t not in {"String", "Array of RichText"}
-            )
+            # RichText 除了列表中列出的节点，也可以是字符串或递归数组。
+            nodes = " | ".join(item.subtypes)
             lines.extend(
                 [
                     'RichTextList = TypeAliasType("RichTextList", list["RichText"])',
@@ -261,7 +270,7 @@ def render_models(spec: Spec, source: Source) -> str:
                     '("model_validate", "model_dump"))'
                 )
             for field in item.fields:
-                lines.append("    " + declaration(name, field, source, defined))
+                lines.append("    " + declaration(name, field, defined))
             if not item.fields:
                 lines.append("    pass")
         defined.add(name)
@@ -275,26 +284,17 @@ def render_models(spec: Spec, source: Source) -> str:
     return "\n".join(lines)
 
 
-def render_api(spec: Spec, source: Source) -> str:
+def render_api(spec: Spec) -> str:
     defined = spec.types.keys() | PRIMITIVES.keys()
     methods = []
     results = []
     for name, method in spec.methods.items():
         snake = re.sub(r"[A-Z]", lambda m: "_" + m[0].lower(), name)
-        result = " | ".join(
-            "Literal[True]"
-            if t == "Boolean"
-            and any(
-                re.search(r"\b(?:Returns? True|True is returned)\b", d, re.I)
-                for d in method.description
-            )
-            else python_type(t)
-            for t in method.returns
-        )
+        result = " | ".join(map(python_type, method.returns))
         results.append(f'    "{snake}": {result},')
         args = ["self, *," if method.fields else "self"]
         for field in method.fields:
-            param = declaration(name, field, source, defined) + ","
+            param = declaration(name, field, defined) + ","
             if field.name == "timeout":
                 param += "  # noqa: ASYNC109 - Telegram long polling parameter"
             args.append(param)
@@ -319,10 +319,8 @@ def render_api(spec: Spec, source: Source) -> str:
     )
 
 
-def format_module(path: Path, code: str, source: Source) -> str:
-    code = (
-        f"# Telegram Bot API {source.version}，由 scripts/generate.py 生成。\n" + code
-    )
+def format_module(path: Path, code: str, version: str) -> str:
+    code = f"# Telegram Bot API {version}，由 scripts/generate.py 生成。\n" + code
     for command in (["check", "--select", "I", "--fix", "--quiet"], ["format"]):
         code = subprocess.run(
             ["ruff", *command, "--stdin-filename", str(path), "-"],
@@ -338,49 +336,24 @@ def format_module(path: Path, code: str, source: Source) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", help="要适配的 Bot API 版本，默认使用已锁定版本")
-    parser.add_argument(
-        "--spec", type=Path, help="使用本地 api.json 离线生成已锁定版本"
-    )
     parser.add_argument("--check", action="store_true", help="仅检查生成结果是否一致")
     args = parser.parse_args()
-    source = Source.model_validate_json(LOCK.read_bytes())
-    if args.version and args.version != source.version:
-        if args.check or args.spec:
-            parser.error("更新版本时需要在线核对上游规范")
-        head = httpx.get(f"{REPO}/commits/main", timeout=30).raise_for_status()
-        revision = head.json()["sha"]
-        spec = fetch_spec(revision)
-        if spec.version != f"Bot API {args.version}":
-            parser.error(f"上游当前版本为 {spec.version}")
-        html = (
-            httpx.get(DOCS, headers={"Accept": "text/html"}, timeout=30)
-            .raise_for_status()
-            .text
-        )
-        source = Source(
-            version=args.version,
-            revision=revision,
-            true_fields=check_reference(spec, html),
-        )
-    else:
-        spec = (
-            Spec.model_validate_json(args.spec.read_bytes())
-            if args.spec
-            else fetch_spec(source.revision)
-        )
-    if spec.version != f"Bot API {source.version}":
-        parser.error(f"规范版本 {spec.version} 与锁定版本 {source.version} 不符")
-    files = {LOCK: source.model_dump_json(indent=2) + "\n"}
-    for filename, render in [("model.py", render_models), ("api.py", render_api)]:
-        path = PACKAGE / filename
-        files[path] = format_module(path, render(spec, source), source)
-    for path, text in files.items():
-        if path.is_file() and path.read_text(encoding="utf-8") == text:
+    response = httpx.get(DOCS, headers={"Accept": "text/html"}, timeout=30)
+    spec = parse_document(response.raise_for_status().text)
+    files = {
+        PACKAGE / "model.py": render_models(spec),
+        PACKAGE / "api.py": render_api(spec),
+    }
+    formatted = {
+        path: format_module(path, code, spec.version) for path, code in files.items()
+    }
+    for path, code in formatted.items():
+        if path.is_file() and path.read_text(encoding="utf-8") == code:
             continue
         if args.check:
-            sys.exit(f"{path.name} 与生成结果不一致，请运行 uv run scripts/generate.py")
-        path.write_text(text, encoding="utf-8")
+            sys.exit(f"{path.name} 与官方文档不一致，请运行 uv run scripts/generate.py")
+        path.write_text(code, encoding="utf-8")
+    sys.stdout.write(f"Telegram Bot API {spec.version}\n")
 
 
 if __name__ == "__main__":

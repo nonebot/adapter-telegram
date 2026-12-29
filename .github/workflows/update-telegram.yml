@@ -1,0 +1,45 @@
+name: Update Telegram Bot API
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: update-telegram-bot-api
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.11"
+
+      - name: Generate from the Telegram documentation
+        id: generate
+        run: |
+          title=$(uv run --locked scripts/generate.py)
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          base: main
+          branch: automation/telegram-bot-api
+          add-paths: |
+            nonebot/adapters/telegram/api.py
+            nonebot/adapters/telegram/model.py
+          sign-commits: true
+          commit-message: ":alien: ${{ steps.generate.outputs.title }}"
+          title: ":alien: ${{ steps.generate.outputs.title }}"
+          body: |
+            Generated from the [official Telegram Bot API documentation](https://core.telegram.org/bots/api).
+            Review the [changelog](https://core.telegram.org/bots/api-changelog) for changes to return types, uploads, event handling and message segments.

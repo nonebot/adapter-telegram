@@ -73,22 +73,19 @@ nonemoji commit [-e EMOJI] [-m MESSAGE] [-- ...]
 
 ### 更新 Telegram Bot API
 
-`api.py` 和 `model.py` 由 `scripts/generate.py` 生成并随包发布。生成器读取 [telegram-bot-api-spec](https://github.com/PaulSonOfLars/telegram-bot-api-spec) 的 `api.json`，`scripts/telegram.json` 锁定上游提交和 [Telegram 官方文档](https://core.telegram.org/bots/api) 中仅允许 `True` 的字段。
+`scripts/generate.py` 直接读取 [Telegram 官方文档](https://core.telegram.org/bots/api) 的 HTML，自动识别版本并生成 `api.py` 和 `model.py`。这两个文件随包发布，普通 PR 的检查使用仓库中的代码。
 
 ```bash
-# 使用锁定的规范重新生成
-uv run --locked scripts/generate.py
+# 生成最新版接口和模型
+uv run scripts/generate.py
 
-# 检查生成结果，和 CI 使用相同的命令
-uv run --locked scripts/generate.py --check
-
-# 升级时填写上游最新版本号
-uv run --locked scripts/generate.py --version 10.5
+# 仅检查与官方文档的差异
+uv run scripts/generate.py --check
 ```
 
-指定新版本时，生成器先核对上游版本、官方字段名、类型和必填状态，再更新锁和代码。离线生成时，可以用 `--spec path/to/api.json` 指定锁定提交的本地副本。
+GitHub Actions 每日运行一次 `Update Telegram Bot API`，也可以手动触发。生成结果有变化时，工作流会从 `automation/telegram-bot-api` 分支向 `main` 创建或更新 PR。
 
-请检查差异，特别是文档描述中的枚举、文件参数和新增事件。先提交规范锁和生成器的改动，再单独用 `:alien:` 提交 `api.py` 和 `model.py`。事件解析、消息收发等手写逻辑在同一个 PR 中另用 `:sparkles:` 提交。
+请检查差异，特别是文档描述中的返回类型、枚举、文件参数和新增事件。手动更新时，单独用 `:alien:` 提交 `api.py` 和 `model.py`。事件解析、消息收发等手写逻辑另用 `:sparkles:` 提交。
 
 API 方法的签名供类型检查和编辑器补全使用。运行时由 NoneBot 分发到 `Bot.call_api`，待 Hook 执行完毕后再根据生成的返回类型解析结果。
 

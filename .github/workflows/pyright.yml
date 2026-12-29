@@ -28,8 +28,5 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Check generated Telegram API
-        run: uv run --locked scripts/generate.py --check
-
       - name: Run Pyright
         run: uv run --locked pyright
