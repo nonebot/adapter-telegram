@@ -197,6 +197,7 @@
             },
             "audio": {
                 "file_id": "AwADBAADbXXXXXXXXXXXGBdhD2l6_XX",
+                "file_unique_id": "audio_1",
                 "duration": 243,
                 "mime_type": "audio/mpeg",
                 "file_size": 3897500,
@@ -225,6 +226,7 @@
             },
             "voice": {
                 "file_id": "AwADBAADbXXXXXXXXXXXGBdhD2l6_XX",
+                "file_unique_id": "voice_1",
                 "duration": 5,
                 "mime_type": "audio/ogg",
                 "file_size": 23000
@@ -252,6 +254,7 @@
             },
             "document": {
                 "file_id": "AwADBAADbXXXXXXXXXXXGBdhD2l6_XX",
+                "file_unique_id": "document_1",
                 "file_name": "Testfile.pdf",
                 "mime_type": "application/pdf",
                 "file_size": 536392

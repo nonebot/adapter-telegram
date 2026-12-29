@@ -1,6 +1,5 @@
 from uuid import uuid4
 from typing import Any, cast
-import inspect
 from functools import partial
 from typing_extensions import override
 
@@ -11,14 +10,13 @@ from nonebot.adapters import Bot as BaseBot
 from nonebot.adapters import Adapter
 
 from .api import API
-from .event import (
-    Event,
-    MessageEvent,
-    EventWithChat,
-    GroupMessageEvent,
-    PrivateMessageEvent,
+from .event import Event, MessageEvent, EventWithChat, GuestMessageEvent
+from .model import (
+    InputMedia,
+    ReplyParameters,
+    InputTextMessageContent,
+    InlineQueryResultArticle,
 )
-from .model import InputMedia, ReplyParameters
 from .config import BotConfig
 from .message import File, Entity, Message, UnCombinFile, MessageSegment
 from .exception import ApiNotAvailable
@@ -41,6 +39,7 @@ class Bot(BaseBot, API):
 
         super().__init__(adapter, self_id)
         self.username: str | None = None
+        self.active_usernames: set[str] = set()
         self.bot_config = config
         self.secret_token = uuid4().hex
 
@@ -58,27 +57,32 @@ class Bot(BaseBot, API):
                     del message[0]
                     process_first_segment(message)
 
+        def addressed_to_me(username: str) -> bool:
+            name = username.lower()
+            return name in self.active_usernames or (
+                self.username is not None and name == self.username.lower()
+            )
+
+        if not event.message:
+            return
         segment = event.message[0]
-        if segment.type == "bot_command" and self.username:
+        if segment.type == "bot_command":
             command, _, username = str(segment).partition("@")
-            if username.lower() == self.username.lower():
+            if username and addressed_to_me(username):
                 event.message[0] = Entity.bot_command(command)
                 event._tome = True
                 return
 
         if (
             event.reply_to_message
-            and (
-                isinstance(event.reply_to_message, GroupMessageEvent)
-                or isinstance(event.reply_to_message, PrivateMessageEvent)
-            )
+            and event.reply_to_message.from_
             and str(event.reply_to_message.from_.id) == self.self_id
         ):
             event._tome = True
             return
 
         if segment.type == "mention":
-            if segment.data.get("text", "")[1:] == self.username:
+            if addressed_to_me(str(segment)[1:]):
                 del event.message[0]
                 process_first_segment(event.message)
                 event._tome = True
@@ -96,185 +100,92 @@ class Bot(BaseBot, API):
             self._check_tome(event)
         await handle_event(self, event)
 
-    async def call_api(self, api: str, *args: Any, **kargs: Any) -> Any:
-        if hasattr(API, api):
-            sign = inspect.signature(getattr(API, api))
-            args_ = list(args)
-            for param in sign.parameters.values():
-                if param.name != "self" and param.name not in kargs:
-                    try:
-                        kargs[param.name] = args_.pop(0)
-                    except IndexError:
-                        kargs[param.name] = None
-            return TypeAdapter(sign.return_annotation).validate_python(
-                await super().call_api(api, **kargs)
-            )
-        return await super().call_api(api, **kargs)
+    @override
+    async def call_api(self, api: str, **data: Any) -> Any:
+        result = await super().call_api(api, **data)
+        method = getattr(API, api, None)
+        if method is None:
+            return result
+        return TypeAdapter(method.__annotations__["return"]).validate_python(result)
 
     def __getattribute__(self, __name: str, /) -> Any:
         if not __name.startswith("__") and hasattr(API, __name):
             return partial(self.call_api, __name)
         return object.__getattribute__(self, __name)
 
-    # TODO 重构
     async def send_to(
         self,
         chat_id: int | str,
         message: str | Message | MessageSegment,
+        *,
         message_thread_id: int | None = None,
-        disable_notification: bool | None = None,
-        protect_content: bool | None = None,
-        reply_to_message_id: int | None = None,  # Deprecated
-        allow_sending_without_reply: bool | None = None,  # Deprecated
-        media_group_caption_index: int = 0,  # 非 Telegram 原生参数
+        media_group_caption_index: int = 0,
         **kwargs,
     ):
-        """
-        由于 Telegram 对于不同类型的消息有不同的 API，
-        如果需要使用同一方法发送不同类型的消息请使用此方法。
-
-        - `File` 或 `Entity` 可随意组合
-        - 非 `File` 非 `Entity` 的 `MessageSegment` 无法组合
-        """
-        kwargs.update(
-            {
-                "disable_notification": disable_notification,
-                "protect_content": protect_content,
-                "reply_to_message_id": reply_to_message_id,
-                "allow_sending_without_reply": allow_sending_without_reply,
-            },
-        )
-
-        # 普通文本
+        """发送消息，将文本段作为媒体的说明文字。"""
+        if message_thread_id is not None:
+            kwargs["message_thread_id"] = message_thread_id
         if isinstance(message, str):
-            return await self.send_message(
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                text=message,
-                **kwargs,
-            )
+            return await self.send_message(chat_id=chat_id, text=message, **kwargs)
 
-        # 单个 segment
-        if isinstance(message, MessageSegment):
-            if isinstance(message, Entity):
-                return await self.send_message(
-                    chat_id=chat_id,
-                    message_thread_id=message_thread_id,
-                    text=str(message),
-                    entities=Entity.build_telegram_entities(Message(message)),
-                    **kwargs,
-                )
+        segments = [message] if isinstance(message, MessageSegment) else message
+        entities: list[Entity] = []
+        media: list[MessageSegment] = []
+        for segment in segments:
+            if segment.type == "reply":
+                if "reply_parameters" in kwargs:
+                    raise ApiNotAvailable
+                kwargs["reply_parameters"] = ReplyParameters(**segment.data)
+            elif isinstance(segment, Entity):
+                entities.append(segment)
+            else:
+                media.append(segment)
 
-            if isinstance(message, File):
-                return await self.call_api(
-                    f"send_{message.type}",
-                    chat_id=chat_id,
-                    message_thread_id=message_thread_id,
-                    **{message.type: message.data["file"]},
-                    **kwargs,
-                )
+        text = "".join(map(str, entities))
+        formatted = Entity.build_telegram_entities(entities)
+        if not media:
+            if formatted:
+                kwargs["entities"] = formatted
+            return await self.send_message(chat_id=chat_id, text=text, **kwargs)
 
+        if len(media) == 1:
+            segment = media[0]
+            data = {k: v for k, v in segment.data.items() if v is not None}
+            if isinstance(segment, File):
+                data[segment.type] = data.pop("file")
+            if entities:
+                if isinstance(segment, UnCombinFile) or (
+                    not isinstance(segment, File)
+                    and segment.type not in {"paid_media", "widget", "shared_widget"}
+                ):
+                    raise ApiNotAvailable
+                data["caption"] = text
+                if formatted:
+                    data["caption_entities"] = formatted
             return await self.call_api(
-                f"send_{message.type}",
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                **message.data,
-                **kwargs,
+                f"send_{segment.type}", chat_id=chat_id, **(data | kwargs)
             )
 
-        # 处理 Message 的发送
-        # 分离各类型 seg
-        reply_parameters = None
-        if (reply_count := message.count("reply")) > 1:
-            raise ApiNotAvailable
-        elif reply_count:
-            reply_parameters = ReplyParameters(**message["reply", 0].data)
-            message = message.exclude("reply")
-
-        entities = Message(x for x in message if isinstance(x, Entity))
-        files = Message(
-            x
-            for x in message
-            if isinstance(x, File) and not isinstance(x, UnCombinFile)
-        )
-        others = Message(
-            x
-            for x in message
-            if not (isinstance(x, Entity | File)) or isinstance(x, UnCombinFile)
-        )
-
-        if others:
-            # 如果只能单独发送的消息段和其他消息段在一起，那么抛出错误
-            if len(others) > 1 or files or entities:
+        album = []
+        media_adapter = TypeAdapter(InputMedia)
+        for segment in media:
+            if (
+                not isinstance(segment, File)
+                or isinstance(segment, UnCombinFile)
+                or segment.type in {"animation", "voice"}
+            ):
                 raise ApiNotAvailable
-            other = others[0]
-            return await self.call_api(
-                f"send_{other.type}",
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                **other.data,
-                reply_parameters=reply_parameters,
-                **kwargs,
-            )
-
-        # 发送纯文本消息
-        if not files:
-            return await self.send_message(
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                text=str(message),
-                entities=Entity.build_telegram_entities(entities),
-                reply_parameters=reply_parameters,
-                **kwargs,
-            )
-
-        # 发送带文件的消息
-        if len(files) > 1:
-            # animation 和 voice 不能组合发送
-            if any(file.type in ("voice", "animation") for file in files):
-                raise ApiNotAvailable
-            # 多个文件
-            medias = [
-                TypeAdapter(InputMedia).validate_python(
-                    {
-                        "type": file.type,
-                        "media": file.data["file"],
-                        **file.get("data", {}),
-                    },
-                )
-                for file in files
-            ]
-
+            data = segment.data.copy()
+            data["media"] = data.pop("file")
+            album.append(media_adapter.validate_python({"type": segment.type, **data}))
+        if entities:
             try:
-                media_will_edit = medias[media_group_caption_index]
+                target = album[media_group_caption_index]
             except IndexError:
-                media_will_edit = medias[0]
-
-            media_will_edit.caption = str(entities) if entities else None
-            media_will_edit.caption_entities = Entity.build_telegram_entities(entities)
-
-            return await self.send_media_group(
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                media=medias,  # type: ignore
-                reply_parameters=reply_parameters,
-                **kwargs,
-            )
-
-        # 单个文件
-        file = files[0]
-        return await self.call_api(
-            f"send_{file.type}",
-            chat_id=chat_id,
-            message_thread_id=message_thread_id,
-            **{
-                file.type: file.data.get("file"),
-                "caption": str(entities) if entities else None,
-                "caption_entities": Entity.build_telegram_entities(entities),
-            },
-            reply_parameters=reply_parameters,
-            **kwargs,
-        )
+                target = album[0]
+            target.caption = text
+            target.caption_entities = formatted
+        return await self.send_media_group(chat_id=chat_id, media=album, **kwargs)
 
     @override
     async def send(
@@ -285,24 +196,43 @@ class Bot(BaseBot, API):
         protect_content: bool | None = None,
         **kwargs,
     ) -> Any:
+        if isinstance(event, GuestMessageEvent):
+            if not event.guest_query_id:
+                raise ApiNotAvailable
+            segments = Message(message)
+            if not all(isinstance(segment, Entity) for segment in segments):
+                raise ApiNotAvailable
+            text = str(segments)
+            if formatted := Entity.build_telegram_entities(
+                cast(Message[Entity], segments)
+            ):
+                kwargs["entities"] = formatted
+            result = InlineQueryResultArticle(
+                id=uuid4().hex,
+                title=text,
+                reply_markup=kwargs.pop("reply_markup", None),
+                input_message_content=InputTextMessageContent(
+                    message_text=text, **kwargs
+                ),
+            )
+            return await self.answer_guest_query(
+                guest_query_id=event.guest_query_id, result=result
+            )
+
         if not isinstance(event, EventWithChat) or event.chat is None:
             raise ApiNotAvailable
-
-        kwargs.update(
-            {
-                "disable_notification": disable_notification,
-                "protect_content": protect_content,
-            },
-        )
-
-        message_thread_id = cast(
-            int | None,
-            getattr(event, "message_thread_id", None),
-        )
+        if connection := getattr(event, "business_connection_id", None):
+            kwargs.setdefault("business_connection_id", connection)
+        if topic := getattr(event, "direct_messages_topic", None):
+            kwargs.setdefault("direct_messages_topic_id", topic.topic_id)
+        elif event.chat.type == "private" or getattr(event, "is_topic_message", False):
+            if (thread := getattr(event, "message_thread_id", None)) is not None:
+                kwargs.setdefault("message_thread_id", thread)
 
         return await self.send_to(
             event.chat.id,
             message,
-            message_thread_id=message_thread_id,
+            disable_notification=disable_notification,
+            protect_content=protect_content,
             **kwargs,
         )

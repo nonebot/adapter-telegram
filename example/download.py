@@ -6,7 +6,7 @@ from httpx import AsyncClient
 from nonebot import on_command
 from nonebot.adapters.telegram import Bot
 from nonebot.adapters.telegram.event import MessageEvent
-from nonebot.adapters.telegram.message import File
+from nonebot.adapters.telegram.message import File, Message
 
 DATA_PATH = Path.cwd() / "download"
 if not DATA_PATH.exists():
@@ -15,9 +15,12 @@ if not DATA_PATH.exists():
 
 @on_command("download").handle()
 async def _(bot: Bot, event: MessageEvent):
-    for seg in event.get_message() + (
-        event.reply_to_message.get_message() if event.reply_to_message else []
-    ):
+    message = event.get_message()
+    if reply := event.reply_to_message:
+        message = message + Message.model_validate(
+            reply.model_dump(by_alias=True, exclude_none=True)
+        )
+    for seg in message:
         if isinstance(seg, File):
             file_id = seg.data["file"]
             file = await bot.get_file(file_id=file_id)

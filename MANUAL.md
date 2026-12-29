@@ -8,6 +8,22 @@
 nb adapter install nonebot-adapter-telegram
 ```
 
+## 迁移到 Bot API 10.5
+
+适配器按 [Telegram Bot API 10.5](https://core.telegram.org/bots/api-changelog#november-22-2026) 提供接口。使用自建 Bot API 服务时，请同步升级服务端。Python 最低版本为 3.11，Pydantic 最低版本为 2.7。
+
+原生 API 方法统一使用关键字参数，方法名采用蛇形命名。例如：
+
+```python
+await bot.edit_message_text(chat_id=chat_id, message_id=message_id, text="已更新")
+await bot.set_my_settings(callback_query_mode="default")
+```
+
+- `bot.get_me()` 返回 `BotFullInfo`，机器人功能开关从 `User` 移至这里。适配器会识别 `active_usernames` 中的群聊指名命令。
+- `event.reply_to_message` 是 Telegram 的 `model.Message`，可以直接读取 `.text`、`.from_` 等字段。`event.telegram_model` 保留原始 `Update` 的结构。
+- 回复消息使用 `Reply.reply(message_id)` 或 `reply_parameters=ReplyParameters(message_id=...)`。投票的正确选项改用 `correct_option_ids` 列表。
+- 接收访客消息时，`bot.send(event, "你好")` 会通过 `answerGuestQuery` 回答。其他结果类型可以直接用 `bot.answer_guest_query(guest_query_id=..., result=...)`。
+
 ## 申请一个 Telegram 机器人
 
 首先你需要有一个 Telegram 帐号，添加 [BotFather](https://t.me/botfather) 为好友。
@@ -69,6 +85,14 @@ telegram_bots = [{"token": "1234567890:ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHI", "is
 ```
 
 测试环境的文件下载地址也需要在 token 后加上 `/test`，参见[下载示例](./example/download.py)。
+
+### 订阅更新类型
+
+`allowed_updates` 对 Long polling 和 Webhook 都生效。省略时沿用 Telegram 上次保存的设置。传入空列表时，Telegram 默认发送除 `chat_member`、`message_reaction` 和 `message_reaction_count` 以外的更新。要接收这些事件，请显式列出需要的全部类型，例如：
+
+```dotenv
+telegram_bots = [{"token": "1234567890:ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHI", "allowed_updates": ["message", "callback_query", "message_reaction"]}]
+```
 
 ### 使用 Long polling 获取事件（推荐）
 

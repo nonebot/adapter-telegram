@@ -1,10 +1,11 @@
 import json
 from typing import Any, cast
 import asyncio
-from collections.abc import Iterable
+from os.path import isfile
 from typing_extensions import override
 
 import anyio
+from pydantic import BaseModel
 from pydantic_core import to_json
 
 from nonebot.utils import UNSET, escape_tag, logger_wrapper
@@ -21,13 +22,67 @@ from nonebot.adapters import Adapter as BaseAdapter
 
 from .bot import Bot
 from .event import Event
-from .model import InputFile, InputMedia
 from .config import AdapterConfig
 from .exception import ActionFailed, NetworkError, ApiNotAvailable
 
+# Only file parameters may interpret strings as local paths. In particular,
+# `sticker` in deleteStickerFromSet and similar methods is always a file_id.
+_FILE_PARAMS = {
+    "setWebhook": {"certificate"},
+    "sendPhoto": {"photo"},
+    "sendLivePhoto": {"live_photo", "photo"},
+    "sendAudio": {"audio", "thumbnail"},
+    "sendDocument": {"document", "thumbnail"},
+    "sendVideo": {"video", "thumbnail", "cover"},
+    "sendAnimation": {"animation", "thumbnail"},
+    "sendVoice": {"voice"},
+    "sendVideoNote": {"video_note", "thumbnail"},
+    "setChatPhoto": {"photo"},
+    "sendSticker": {"sticker"},
+    "uploadStickerFile": {"sticker"},
+    "setStickerSetThumbnail": {"thumbnail"},
+}
+_FILE_FIELDS = {"media", "thumbnail", "cover", "photo", "animation", "video", "sticker"}
 
-def _escape_none(data: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in data.items() if v is not None}
+
+async def _prepare_params(
+    api: str, data: dict[str, Any]
+) -> tuple[dict[str, str], dict[str, tuple[str, bytes]]]:
+    files: dict[str, tuple[str, bytes]] = {}
+    direct_fields = _FILE_PARAMS.get(api, ())
+
+    async def encode(value: Any, key: str = "", *, direct: bool = False) -> Any:
+        if isinstance(value, BaseModel):
+            value = value.model_dump(by_alias=True, exclude_none=True)
+        if isinstance(value, dict):
+            return {k: await encode(v, k) for k, v in value.items() if v is not None}
+        if isinstance(value, list):
+            return [await encode(item) for item in value]
+
+        if key not in (direct_fields if direct else _FILE_FIELDS):
+            return value
+        if isinstance(value, str):
+            if "://" in value or not await anyio.to_thread.run_sync(isfile, value):
+                return value
+            path = anyio.Path(value)
+            value = (path.name, await path.read_bytes())
+
+        # Multipart part names are independent of filenames, which can repeat.
+        part = key if direct else f"upload{len(files)}"
+        if isinstance(value, bytes):
+            suffix = ".gif" if value.startswith((b"GIF87a", b"GIF89a")) else ""
+            value = (part + suffix, value)
+        files[part] = value
+        return None if direct else f"attach://{part}"
+
+    params = {}
+    for key, value in data.items():
+        if value is None:
+            continue
+        value = await encode(value, key, direct=True)
+        if value is not None:
+            params[key] = value if isinstance(value, str) else to_json(value).decode()
+    return params, files
 
 
 log = logger_wrapper("Telegram")
@@ -62,7 +117,9 @@ class Adapter(BaseAdapter):
         await bot.handle_event(event)
 
     async def __bot_pre_setup(self, bot: Bot):
-        bot.username = (await bot.get_me()).username
+        me = await bot.get_me()
+        bot.username = me.username
+        bot.active_usernames = {name.lower() for name in me.active_usernames or ()}
         log("INFO", "Delete old webhook")
         await bot.delete_webhook()
 
@@ -75,6 +132,7 @@ class Adapter(BaseAdapter):
                 await bot.set_webhook(
                     url=f"{self.adapter_config.telegram_webhook_url}/telegram",
                     secret_token=bot.secret_token,
+                    allowed_updates=bot.bot_config.allowed_updates,
                 )
                 self.bot_connect(bot)
             except Exception as e:
@@ -93,7 +151,11 @@ class Adapter(BaseAdapter):
         update_offset = None
         while True:
             try:
-                updates = await bot.get_updates(offset=update_offset, timeout=30)
+                updates = await bot.get_updates(
+                    offset=update_offset,
+                    timeout=30,
+                    allowed_updates=bot.bot_config.allowed_updates,
+                )
                 if update_offset is not None:
                     for update in updates:
                         update_offset = update.update_id + 1
@@ -164,7 +226,6 @@ class Adapter(BaseAdapter):
         api = api.split("_", maxsplit=1)[0] + "".join(
             s.capitalize() for s in api.split("_")[1:]
         )
-        data = _escape_none(data)
         request_timeout = UNSET
         if api == "getUpdates":
             timeout = data.get("timeout")
@@ -177,73 +238,7 @@ class Adapter(BaseAdapter):
                     read=float(timeout) + 5,
                 )
 
-        # 分离文件到 files
-        files: dict[str, tuple[str, bytes]] = {}
-        bytes_upload_count = 0
-
-        async def process_input_file(file: InputFile | str) -> str | None:
-            """处理传过来的文件，如果文件被添加到 files 列表则返回文件名"""
-            nonlocal bytes_upload_count
-            filename = None
-
-            if isinstance(file, tuple):
-                filename = file[0]
-                files[filename] = file
-                return filename
-
-            if isinstance(file, str):
-                if await (path := anyio.Path(file)).exists():
-                    file = await path.read_bytes()
-                    filename = path.name
-                else:
-                    return None
-
-            if not filename:
-                filename = f"upload{bytes_upload_count}"
-                bytes_upload_count += 1
-                if file.startswith((b"GIF87a", b"GIF89a")):
-                    filename += ".gif"
-            files[filename] = (filename, file)
-            return filename
-
-        # 多个文件
-        if api == "sendMediaGroup":
-            medias: Iterable[InputMedia] = data["media"]
-            for media in medias:
-                filename = await process_input_file(media.media)
-                if filename:
-                    media.media = f"attach://{filename}"
-        # 对修改消息媒体消息的处理
-        elif api == "editMessageMedia":
-            media: InputMedia = data["media"]
-            filename = await process_input_file(media.media)
-            if filename:
-                media.media = f"attach://{filename}"
-        # 单个文件
-        elif api in (
-            "sendPhoto",
-            "sendAudio",
-            "sendDocument",
-            "sendVideo",
-            "sendAnimation",
-            "sendVoice",
-            "sendVideoNote",
-            "sendSticker",
-        ):
-            type = api[4:].lower()
-            for key in (type, "thumbnail"):
-                value = cast(str | bytes | None, data.pop(key, None))
-                if value:
-                    filename = await process_input_file(value)
-                    data[key] = f"attach://{filename}" if filename else value
-
-        # 最后处理 data 以符合 DataTypes
-        for key in data:
-            if not isinstance(data[key], str):
-                data[key] = to_json(
-                    data[key], by_alias=False, exclude_none=True
-                ).decode()
-
+        data, files = await _prepare_params(api, data)
         log("DEBUG", f"Calling API <y>{api}</y>")
         log("DEBUG", f"Calling API <y>{escape_tag(str(data))}</y>")
         test = "/test" if bot.bot_config.is_test else ""

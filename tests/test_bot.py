@@ -65,6 +65,7 @@ async def test_get_updates_request(app: App, config: BotConfig, expected_url: st
         ("/auth", "bot_command", False, "/auth", False),
         ("/auth@test  abc", "bot_command", False, "/auth  abc", True),
         ("/auth@TeSt", "bot_command", False, "/auth", True),
+        ("/auth@Alias", "bot_command", False, "/auth", True),
         ("/auth@other", "bot_command", False, "/auth@other", False),
         ("/auth@test", "bot_command", True, "/auth", True),
         ("/auth@other", "bot_command", True, "/auth@other", True),
@@ -99,12 +100,58 @@ async def test_check_tome(app: App, text, entity, reply, expected, to_me):
             config=bot_config,
         )
         bot.username = "test"
+        bot.active_usernames = {"alias"}
         await bot.handle_event(event)
         assert event.is_tome() is to_me
         assert str(event.get_message()) == expected
         assert str(event.original_message) == text
         if entity == "bot_command":
             assert event.get_message()[0].type == "bot_command"
+
+
+async def test_guest_message_uses_query_instead_of_chat(app: App):
+    import nonebot
+    from nonebot.drivers import Response
+    from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.model import SentGuestMessage
+    from nonebot.adapters.telegram.message import Entity
+
+    event = Event.parse_event(
+        {
+            "update_id": 1,
+            "guest_message": {
+                "message_id": 2,
+                "date": 1,
+                "chat": {"type": "group", "id": -10},
+                "guest_query_id": "query",
+                "text": "hello",
+            },
+        }
+    )
+    requests = []
+
+    async def request(setup):
+        requests.append(setup)
+        return Response(
+            200,
+            content=b'{"ok":true,"result":{"inline_message_id":"reply"}}',
+            request=setup,
+        )
+
+    adapter = Adapter(nonebot.get_driver())
+    adapter.request = request  # type: ignore[method-assign]
+    bot = Bot(adapter, "123", config=bot_config)
+    sent = await bot.send(event, Entity.bold("Hi"))
+    assert isinstance(sent, SentGuestMessage)
+    assert sent.inline_message_id == "reply"
+    (reply,) = requests
+    assert reply.url.path.endswith("/answerGuestQuery")
+    assert reply.json["guest_query_id"] == "query"
+    assert "chat_id" not in reply.json
+    assert json.loads(reply.json["result"])["input_message_content"] == {
+        "message_text": "Hi",
+        "entities": [{"type": "bold", "offset": 0, "length": 2}],
+    }
 
 
 @pytest.mark.asyncio
@@ -214,6 +261,48 @@ async def test_gif_animation_upload(app: App, header: bytes):
     assert header in body
 
 
+async def test_live_photo_in_direct_topic(app: App):
+    import nonebot
+    from nonebot.drivers import Response
+    from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.message import File, Entity
+
+    message = {
+        "message_id": 1,
+        "date": 1,
+        "chat": {"id": -8, "type": "supergroup", "is_direct_messages": True},
+        "direct_messages_topic": {"topic_id": 9},
+        "text": "hello",
+    }
+    requests = []
+
+    async def request(setup):
+        requests.append(setup)
+        return Response(
+            200,
+            content=json.dumps({"ok": True, "result": message}).encode(),
+            request=setup,
+        )
+
+    adapter = Adapter(nonebot.get_driver())
+    adapter.request = request  # type: ignore[method-assign]
+    bot = Bot(adapter, "123", config=bot_config)
+    event = Event.parse_event({"update_id": 1, "message": message})
+    photo = File.live_photo(("clip.mp4", b"video"), ("still.jpg", b"photo"))
+    await bot.send(event, photo + Entity.bold("Live"))
+    (sent,) = requests
+    assert sent.url.path.endswith("/sendLivePhoto")
+    assert sent.data["direct_messages_topic_id"] == "9"
+    assert sent.data["caption"] == "Live"
+    assert json.loads(sent.data["caption_entities"]) == [
+        {"type": "bold", "offset": 0, "length": 4}
+    ]
+    assert dict(sent.files) == {
+        "live_photo": ("clip.mp4", b"video", None),
+        "photo": ("still.jpg", b"photo", None),
+    }
+
+
 @pytest.mark.asyncio
 async def test_send_to(app: App):
     from nonebot.adapters.telegram.bot import Bot
@@ -241,7 +330,6 @@ async def test_send_to(app: App):
             "send_media_group",
             {
                 "chat_id": 1234567890,
-                "message_thread_id": None,
                 "media": [
                     InputMediaPhoto(
                         media="test.jpg",
@@ -251,14 +339,6 @@ async def test_send_to(app: App):
                         media="test.ogg",
                     ),
                 ],
-                "reply_parameters": None,
-                "disable_notification": None,
-                "protect_content": None,
-                "reply_to_message_id": None,
-                "allow_sending_without_reply": None,
-                "business_connection_id": None,
-                "allow_paid_broadcast": None,
-                "message_effect_id": None,
             },
             [
                 ReturnMessage(

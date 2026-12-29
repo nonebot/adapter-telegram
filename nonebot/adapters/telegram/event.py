@@ -1,111 +1,88 @@
-from copy import deepcopy
-from typing import Literal
-from typing_extensions import Protocol, override, runtime_checkable
-
-from pydantic import Field
+from typing import ClassVar, Protocol, runtime_checkable
+from typing_extensions import override
 
 from nonebot.utils import escape_tag
 from nonebot.adapters import Event as BaseEvent
 
-from .model import (
-    Chat,
-    Poll,
-    User,
-    Update,
-    PhotoSize,
-    PollAnswer,
-    InlineQuery,
-    CallbackQuery,
-    ShippingQuery,
-    ChatJoinRequest,
-    ForumTopicClosed,
-    ForumTopicEdited,
-    PreCheckoutQuery,
-    ChatMemberUpdated,
-    ForumTopicCreated,
-    ChosenInlineResult,
-    ForumTopicReopened,
-    GeneralForumTopicHidden,
-    GeneralForumTopicUnhidden,
-)
-from .model import Message as TelegramMessage
+from . import model
 from .message import Message
 
 
 @runtime_checkable
 class EventWithChat(Protocol):
-    chat: Chat
+    @property
+    def chat(self) -> model.Chat | None: ...
 
 
 class Event(BaseEvent):
-    telegram_model: Update | None = Field(default=None)
-
-    @classmethod
-    def __parse_event(cls, obj: dict) -> "Event":
-        post_type: str = list(obj.keys())[1]
-        event_map = {
-            "message": MessageEvent,
-            "edited_message": EditedMessageEvent,
-            "channel_post": MessageEvent,
-            "edited_channel_post": EditedMessageEvent,
-            "inline_query": InlineQueryEvent,
-            "chosen_inline_result": ChosenInlineResultEvent,
-            "callback_query": CallbackQueryEvent,
-            "shipping_query": ShippingQueryEvent,
-            "pre_checkout_query": PreCheckoutQueryEvent,
-            "poll": PollEvent,
-            "poll_answer": PollAnswerEvent,
-            "chat_member": ChatMemberUpdatedEvent,
-            "my_chat_member": ChatMemberUpdatedEvent,
-            "chat_join_request": ChatJoinRequestEvent,
-        }
-
-        event = event_map[post_type].parse_event(obj[post_type])
-        setattr(event, "telegram_model", Update.model_validate(obj))
-        return event
-
-    @classmethod
-    def _parse_event(cls, obj: dict, failed: set = set()) -> "Event":
-        for subclass in cls.__subclasses__():
-            if subclass not in failed:
-                try:
-                    return subclass.parse_event(obj)
-                except Exception:
-                    pass
-        return cls.model_validate(obj)
+    telegram_model: model.Update | None = None
+    _type: ClassVar[str]
+    _name: ClassVar[str]
 
     @classmethod
     def parse_event(cls, obj: dict) -> "Event":
-        if hasattr(cls, f"_{cls.__name__}__parse_event"):
-            return getattr(cls, f"_{cls.__name__}__parse_event")(obj)
-        else:
-            return cls._parse_event(obj)
+        if cls is not Event:
+            return cls.model_validate(obj)
+
+        update = model.Update.model_validate(obj)
+        for key, payload in obj.items():
+            if key in _UPDATE_EVENTS and payload is not None:
+                event = _UPDATE_EVENTS[key].parse_event(payload)
+                event.telegram_model = update
+                return event
+        raise ValueError("Update has no supported event")
 
     @override
     def get_type(self) -> str:
-        return ""
+        return self._type
 
     @override
     def get_event_name(self) -> str:
-        return ""
+        return self._name
 
     @override
     def get_event_description(self) -> str:
-        return escape_tag(
-            str(
-                self.model_dump(
-                    by_alias=True, exclude_none=True, exclude={"telegram_model"}
-                )
-            )
-        )
+        chat = getattr(self, "chat", None)
+        return self.get_event_name() + (f" @[Chat {chat.id}]" if chat else "")
+
+    @property
+    def _sender(self) -> model.User | None:
+        return getattr(self, "from_", None) or getattr(self, "user", None)
 
     @override
     def get_user_id(self) -> str:
+        if sender := self._sender:
+            return str(sender.id)
         raise ValueError("Event has no user!")
 
     @override
     def get_session_id(self) -> str:
-        raise ValueError("Event has no session!")
+        chat = getattr(self, "chat", None)
+        if chat is None:
+            if instance := getattr(self, "chat_instance", None):
+                return f"inline_{instance}_{self.get_user_id()}"
+            return f"{self._type}_{self.get_user_id()}"
+
+        chat_type = "group" if chat.type == "supergroup" else chat.type
+        session = f"{chat_type}_{chat.id}"
+        if connection := getattr(self, "business_connection_id", None):
+            session = f"business_{connection}_{session}"
+        if getattr(self, "guest_query_id", None):
+            session = f"guest_{session}"
+        if topic := getattr(self, "direct_messages_topic", None):
+            session += f"_direct{topic.topic_id}"
+        elif (thread := getattr(self, "message_thread_id", None)) is not None and (
+            chat.type == "private" or getattr(self, "is_topic_message", False)
+        ):
+            session += f"_thread{thread}"
+        if chat_type == "group":
+            if actor := getattr(self, "actor_chat", None) or getattr(
+                self, "sender_chat", None
+            ):
+                return f"{session}_chat{actor.id}"
+            if sender := self._sender:
+                session += f"_{sender.id}"
+        return session
 
     @override
     def get_message(self) -> Message:
@@ -116,644 +93,575 @@ class Event(BaseEvent):
         return False
 
     def get_message_description(self) -> str:
-        msg_string: list[str] = []
-        for seg in self.get_message():
-            text = escape_tag(repr(seg))
-            if seg.type == "text":
-                msg_string.append(text)
-            else:
-                msg_string.append(f"<le>{text}</le>")
-        return "".join(msg_string)
+        parts = []
+        for segment in self.get_message():
+            text = escape_tag(repr(segment))
+            parts.append(text if segment.type == "text" else f"<le>{text}</le>")
+        return "".join(parts)
 
 
-class MessageEvent(Event):
-    message_id: int
-    date: int
-    chat: Chat
-    forward_from: User | None = None
-    forward_from_chat: Chat | None = None
-    forward_from_message_id: int | None = None
-    forward_signature: str | None = None
-    forward_sender_name: str | None = None
-    forward_date: int | None = None
-    via_bot: User | None = None
-    has_protected_content: Literal[True] | None = None
-    media_group_id: str | None = None
-    author_signature: str | None = None
-    reply_to_message: "MessageEvent | None" = None
-    message: Message = Message()
-    original_message: Message = Message()
-    _tome: bool = False
+class _MessageEvent(Event, model.Message):
+    message: Message
+    original_message: Message
 
     @classmethod
-    def __parse_event(cls, obj: dict) -> "Event":
+    def parse_event(cls, obj: dict) -> Event:
+        for key, value in obj.items():
+            if key in _SERVICE_EVENTS and value is not None:
+                return _SERVICE_EVENTS[key].model_validate(obj)
+
+        if cls in (MessageEvent, EditedMessageEvent):
+            chat_type = obj["chat"]["type"]
+            if chat_type == "supergroup":
+                chat_type = "group"
+            if chat_type == "group" and obj.get("is_topic_message"):
+                chat_type = "forum_topic"
+            cls = _MESSAGE_EVENTS[chat_type][cls is EditedMessageEvent]
         message = Message.model_validate(obj)
-        if not message:
-            return NoticeEvent.parse_event(obj)
-        else:
-            reply_to_message = obj.pop("reply_to_message", None)
-            message_type = obj["chat"]["type"]
-            event_map = {
-                "private": PrivateMessageEvent,
-                "group": GroupMessageEvent,
-                "supergroup": GroupMessageEvent,
-                "channel": ChannelPostEvent,
-            }
-            event = event_map[message_type].parse_event(obj)
-            setattr(event, "message", message)
-            setattr(event, "original_message", deepcopy(message))
-            if reply_to_message:
-                setattr(event, "reply_to_message", cls.parse_event(reply_to_message))
-            return event
-
-    @override
-    def get_type(self) -> str:
-        return "message"
-
-    @override
-    def get_event_name(self) -> str:
-        return "message"
+        return cls.model_validate(
+            {**obj, "message": message, "original_message": message.copy()}
+        )
 
     @override
     def get_message(self) -> Message:
         return self.message
 
     @override
-    def is_tome(self) -> bool:
-        return self._tome
-
-    @override
     def get_event_description(self) -> str:
+        sender = f" from {self.from_.id}" if self.from_ else ""
         return (
-            f"Message {self.message_id} @[Chat {self.chat.id}]: "
+            f"{self._name} {self.message_id}{sender} @[Chat {self.chat.id}]: "
             + self.get_message_description()
         )
+
+
+class MessageEvent(_MessageEvent):
+    _type = _name = "message"
+    _tome: bool = False
+
+    @override
+    def is_tome(self) -> bool:
+        return self._tome or self.chat.type == "private"
 
 
 class PrivateMessageEvent(MessageEvent):
-    from_: User = Field(alias="from")
-
-    @override
-    def get_event_name(self) -> str:
-        return "message.private"
-
-    @override
-    def get_user_id(self) -> str:
-        return str(self.from_.id)
-
-    @override
-    def get_session_id(self) -> str:
-        return f"private_{self.chat.id}"
-
-    @override
-    def is_tome(self) -> bool:
-        return True
-
-    @override
-    def get_event_description(self) -> str:
-        return (
-            f"Message {self.message_id} from {self.from_.id}: "
-            + self.get_message_description()
-        )
+    _name = "message.private"
 
 
 class GroupMessageEvent(MessageEvent):
-    @classmethod
-    def __parse_event(cls, obj: dict) -> "Event":
-        if obj.pop("is_topic_message", None):
-            event = ForumTopicMessageEvent.parse_event(obj)
-        else:
-            obj.pop("message_thread_id", None)
-            event = cls.model_validate(obj)
-        return event
-
-    from_: User = Field(alias="from")
-    sender_chat: Chat | None = None
-
-    @override
-    def get_event_name(self) -> str:
-        return "message.group"
-
-    @override
-    def get_user_id(self) -> str:
-        return str(self.from_.id)
-
-    @override
-    def get_session_id(self) -> str:
-        return f"group_{self.chat.id}_{self.from_.id}"
-
-    @override
-    def get_event_description(self) -> str:
-        return (
-            f"Message {self.message_id} from {self.from_.id}@[Chat {self.chat.id}]: "
-            + self.get_message_description()
-        )
+    _name = "message.group"
 
 
 class ForumTopicMessageEvent(GroupMessageEvent):
-    message_thread_id: int
-
-    @override
-    def get_event_name(self) -> str:
-        return "message.group.forum_topic"
-
-    @override
-    def get_session_id(self) -> str:
-        return f"group_{self.chat.id}_thread{self.message_thread_id}_{self.from_.id}"
-
-    @override
-    def get_event_description(self) -> str:
-        return (
-            f"Message {self.message_id} from {self.from_.id}@[Chat {self.chat.id} "
-            f"Thread {self.message_thread_id}]: {self.get_message_description()}"
-        )
+    _name = "message.group.forum_topic"
 
 
 class ChannelPostEvent(MessageEvent):
-    sender_chat: Chat | None = None
-
-    @override
-    def get_event_name(self) -> str:
-        return "message.channel_post"
-
-    @override
-    def get_session_id(self) -> str:
-        return f"channel_{self.chat.id}"
+    _name = "message.channel_post"
 
 
-class EditedMessageEvent(Event):
-    message_id: int
-    date: int
-    chat: Chat
-    via_bot: User | None = None
-    edit_date: int
-    media_group_id: str | None = None
-    author_signature: str | None = None
-    reply_to_message: "MessageEvent | None" = None
-    message: Message = Message()
-
-    @classmethod
-    def __parse_event(cls, obj: dict):
-        reply_to_message = obj.pop("reply_to_message", None)
-        message_type = obj["chat"]["type"]
-        event_map = {
-            "private": PrivateEditedMessageEvent,
-            "group": GroupEditedMessageEvent,
-            "supergroup": GroupEditedMessageEvent,
-            "channel": EditedChannelPostEvent,
-        }
-        event = event_map[message_type].parse_event(obj)
-        setattr(event, "message", Message.model_validate(obj))
-        if reply_to_message:
-            setattr(
-                event, "reply_to_message", MessageEvent.parse_event(reply_to_message)
-            )
-        return event
-
-    @override
-    def get_type(self) -> str:
-        return "edit_message"
-
-    @override
-    def get_event_name(self) -> str:
-        return "edit_message"
-
-    @override
-    def get_message(self) -> Message:
-        return self.message
-
-    @override
-    def get_plaintext(self) -> str:
-        return self.message.extract_plain_text()
-
-    @override
-    def get_event_description(self) -> str:
-        return (
-            f"EditedMessage {self.message_id} @[Chat {self.chat.id}]: "
-            + self.get_message_description()
-        )
+class BusinessMessageEvent(MessageEvent):
+    _name = "message.business"
 
 
-class PrivateEditedMessageEvent(EditedMessageEvent):
-    from_: User = Field(alias="from")
-    sender_chat: Chat | None = None
-
-    @override
-    def get_event_name(self) -> str:
-        return "edited_message.private"
-
-    @override
-    def get_user_id(self) -> str:
-        return str(self.from_.id)
-
-    @override
-    def get_session_id(self) -> str:
-        return f"private_{self.chat.id}"
+class GuestMessageEvent(MessageEvent):
+    _name = "message.guest"
 
     @override
     def is_tome(self) -> bool:
         return True
 
-    @override
-    def get_event_description(self) -> str:
-        return (
-            f"EditedMessage {self.message_id} from {self.from_.id}: "
-            + self.get_message_description()
-        )
+
+class EditedMessageEvent(_MessageEvent):
+    _type = "edit_message"
+    _name = "edited_message"
+
+
+class PrivateEditedMessageEvent(EditedMessageEvent):
+    _name = "edited_message.private"
 
 
 class GroupEditedMessageEvent(EditedMessageEvent):
-    from_: User | None = Field(default=None, alias="from")
-    sender_chat: Chat | None = None
-
-    @classmethod
-    def __parse_event(cls, obj: dict) -> "Event":
-        if obj.pop("is_topic_message", None):
-            event = ForumTopicEditedMessageEvent.parse_event(obj)
-        else:
-            obj.pop("message_thread_id", None)
-            event = cls.model_validate(obj)
-        return event
-
-    @override
-    def get_event_name(self) -> str:
-        return "edited_message.group"
-
-    @override
-    def get_user_id(self) -> str:
-        assert self.from_ is not None
-        return str(self.from_.id)
-
-    @override
-    def get_session_id(self) -> str:
-        assert self.from_ is not None
-        return f"group_{self.chat.id}_{self.from_.id}"
-
-    @override
-    def get_event_description(self) -> str:
-        assert self.from_ is not None
-        return (
-            f"EditedMessage {self.message_id} from {self.from_.id}"
-            f"@[Chat {self.chat.id}]: {self.get_message_description()}"
-        )
+    _name = "edited_message.group"
 
 
 class ForumTopicEditedMessageEvent(GroupEditedMessageEvent):
-    message_thread_id: int
-
-    @override
-    def get_event_name(self) -> str:
-        return "edited_message.group.forum_topic"
-
-    @override
-    def get_session_id(self) -> str:
-        assert self.from_ is not None
-        return f"group_{self.chat.id}_thread{self.message_thread_id}_{self.from_.id}"
-
-    @override
-    def get_event_description(self) -> str:
-        assert self.from_ is not None
-        return (
-            f"EditedMessage {self.message_id} from {self.from_.id}@[Chat {self.chat.id}"
-            f" Thread {self.message_thread_id}]: {self.get_message_description()}"
-        )
+    _name = "edited_message.group.forum_topic"
 
 
 class EditedChannelPostEvent(EditedMessageEvent):
-    sender_chat: Chat | None = None
+    _name = "edited_message.channel_post"
 
-    @override
-    def get_event_name(self) -> str:
-        return "edited_message.channel_post"
 
-    @override
-    def get_session_id(self) -> str:
-        return f"channel_{self.chat.id}"
+class EditedBusinessMessageEvent(EditedMessageEvent):
+    _name = "edited_message.business"
+
+
+_MESSAGE_EVENTS = {
+    "private": (PrivateMessageEvent, PrivateEditedMessageEvent),
+    "group": (GroupMessageEvent, GroupEditedMessageEvent),
+    "forum_topic": (ForumTopicMessageEvent, ForumTopicEditedMessageEvent),
+    "channel": (ChannelPostEvent, EditedChannelPostEvent),
+}
 
 
 class NoticeEvent(Event):
-    @classmethod
-    def __parse_event(cls, obj: dict) -> "Event":
-        if "pinned_message" in obj:
-            return PinnedMessageEvent.parse_event(obj)
-        elif "new_chat_members" in obj:
-            return NewChatMemberEvent.parse_event(obj)
-        elif "left_chat_member" in obj:
-            return LeftChatMemberEvent.parse_event(obj)
-        elif "new_chat_title" in obj:
-            return NewChatTitleEvent.parse_event(obj)
-        elif "new_chat_photo" in obj:
-            return NewChatPhotoEvent.parse_event(obj)
-        elif "delete_chat_photo" in obj:
-            return DeleteChatPhotoEvent.parse_event(obj)
-        elif "forum_topic_created" in obj:
-            return ForumTopicCreatedEvent.parse_event(obj)
-        elif "forum_topic_edited" in obj:
-            return ForumTopicEditedEvent.parse_event(obj)
-        elif "forum_topic_closed" in obj:
-            return ForumTopicClosedEvent.parse_event(obj)
-        elif "forum_topic_reopened" in obj:
-            return ForumTopicReopenedEvent.parse_event(obj)
-        elif "general_forum_topic_hidden" in obj:
-            return GeneralForumTopicHiddenEvent.parse_event(obj)
-        elif "general_forum_topic_unhidden" in obj:
-            return GeneralForumTopicUnhiddenEvent.parse_event(obj)
-        else:
-            return cls._parse_event(obj)
+    _type = _name = "notice"
 
-    @override
-    def get_type(self) -> str:
-        return "notice"
+
+class ServiceMessageEvent(NoticeEvent, model.Message):
+    service_type: ClassVar[str]
 
     @override
     def get_event_name(self) -> str:
-        return "notice"
+        return self._name if self._name != "notice" else f"notice.{self.service_type}"
 
 
-class PinnedMessageEvent(NoticeEvent):
-    message_id: int
-    from_: User | None = Field(alias="from")
-    sender_chat: Chat | None = None
-    chat: Chat
-    date: int
-    pinned_message: MessageEvent | None = Field(default=None)
-
-    @classmethod
-    def __parse_event(cls, obj: dict):
-        pinned_message = obj.pop("pinned_message")
-        event = cls.model_validate(obj)
-        setattr(event, "pinned_message", MessageEvent.parse_event(pinned_message))
-        return event
-
-    @override
-    def get_event_name(self) -> str:
-        return "notice.pinned_message"
+class PinnedMessageEvent(ServiceMessageEvent):
+    service_type = "pinned_message"
 
     @override
     def get_message(self) -> Message:
-        assert self.pinned_message is not None
-        return self.pinned_message.get_message()
+        if isinstance(self.pinned_message, model.Message) and self.pinned_message.date:
+            return Message.model_validate(
+                self.pinned_message.model_dump(by_alias=True, exclude_none=True)
+            )
+        return super().get_message()
+
+
+class NewChatMemberEvent(ServiceMessageEvent):
+    service_type = "new_chat_members"
+    _name = "notice.chat_member.new"
+
+
+class LeftChatMemberEvent(ServiceMessageEvent):
+    service_type = "left_chat_member"
+    _name = "notice.chat_member.left"
+
+
+class NewChatTitleEvent(ServiceMessageEvent):
+    service_type = "new_chat_title"
+    _name = "notice.chat.new_title"
+
+
+class NewChatPhotoEvent(ServiceMessageEvent):
+    service_type = "new_chat_photo"
+    _name = "notice.chat.new_photo"
+
+
+class DeleteChatPhotoEvent(ServiceMessageEvent):
+    service_type = "delete_chat_photo"
+    _name = "notice.chat.delete_photo"
+
+
+class ForumTopicCreatedEvent(ServiceMessageEvent):
+    service_type = "forum_topic_created"
+    _name = "notice.forum_topic.created"
+
+
+class ForumTopicEditedEvent(ServiceMessageEvent):
+    service_type = "forum_topic_edited"
+    _name = "notice.forum_topic.edited"
+
+
+class ForumTopicClosedEvent(ServiceMessageEvent):
+    service_type = "forum_topic_closed"
+    _name = "notice.forum_topic.closed"
+
+
+class ForumTopicReopenedEvent(ServiceMessageEvent):
+    service_type = "forum_topic_reopened"
+    _name = "notice.forum_topic.reopened"
+
+
+class GeneralForumTopicHiddenEvent(ServiceMessageEvent):
+    service_type = "general_forum_topic_hidden"
+    _name = "notice.general_forum_topic.hidden"
+
+
+class GeneralForumTopicUnhiddenEvent(ServiceMessageEvent):
+    service_type = "general_forum_topic_unhidden"
+    _name = "notice.general_forum_topic.unhidden"
+
+
+class ChatOwnerLeftEvent(ServiceMessageEvent):
+    service_type = "chat_owner_left"
+
+
+class ChatOwnerChangedEvent(ServiceMessageEvent):
+    service_type = "chat_owner_changed"
+
+
+class GroupChatCreatedEvent(ServiceMessageEvent):
+    service_type = "group_chat_created"
+
+
+class SupergroupChatCreatedEvent(ServiceMessageEvent):
+    service_type = "supergroup_chat_created"
+
+
+class ChannelChatCreatedEvent(ServiceMessageEvent):
+    service_type = "channel_chat_created"
+
+
+class MessageAutoDeleteTimerChangedEvent(ServiceMessageEvent):
+    service_type = "message_auto_delete_timer_changed"
+
+
+class MigrateToChatIdEvent(ServiceMessageEvent):
+    service_type = "migrate_to_chat_id"
+
+
+class MigrateFromChatIdEvent(ServiceMessageEvent):
+    service_type = "migrate_from_chat_id"
+
+
+class SuccessfulPaymentEvent(ServiceMessageEvent):
+    service_type = "successful_payment"
+
+
+class RefundedPaymentEvent(ServiceMessageEvent):
+    service_type = "refunded_payment"
+
+
+class UsersSharedEvent(ServiceMessageEvent):
+    service_type = "users_shared"
+
+
+class ChatSharedEvent(ServiceMessageEvent):
+    service_type = "chat_shared"
+
+
+class GiftEvent(ServiceMessageEvent):
+    service_type = "gift"
+
+
+class UniqueGiftEvent(ServiceMessageEvent):
+    service_type = "unique_gift"
+
+
+class GiftUpgradeSentEvent(ServiceMessageEvent):
+    service_type = "gift_upgrade_sent"
+
+
+class ConnectedWebsiteEvent(ServiceMessageEvent):
+    service_type = "connected_website"
+
+
+class WriteAccessAllowedEvent(ServiceMessageEvent):
+    service_type = "write_access_allowed"
+
+
+class PassportDataEvent(ServiceMessageEvent):
+    service_type = "passport_data"
+
+
+class ProximityAlertTriggeredEvent(ServiceMessageEvent):
+    service_type = "proximity_alert_triggered"
+
+
+class ChatBoostAddedEvent(ServiceMessageEvent):
+    service_type = "boost_added"
+
+
+class ChatBackgroundSetEvent(ServiceMessageEvent):
+    service_type = "chat_background_set"
+
+
+class ChecklistTasksDoneEvent(ServiceMessageEvent):
+    service_type = "checklist_tasks_done"
+
+
+class ChecklistTasksAddedEvent(ServiceMessageEvent):
+    service_type = "checklist_tasks_added"
+
+
+class CommunityChatAddedEvent(ServiceMessageEvent):
+    service_type = "community_chat_added"
+
+
+class CommunityChatJoinedEvent(ServiceMessageEvent):
+    service_type = "community_chat_joined"
+
+
+class CommunityChatRemovedEvent(ServiceMessageEvent):
+    service_type = "community_chat_removed"
+
+
+class DirectMessagePriceChangedEvent(ServiceMessageEvent):
+    service_type = "direct_message_price_changed"
+
+
+class GiveawayCreatedEvent(ServiceMessageEvent):
+    service_type = "giveaway_created"
+
+
+class GiveawayCompletedEvent(ServiceMessageEvent):
+    service_type = "giveaway_completed"
+
+
+class ManagedBotCreatedEvent(ServiceMessageEvent):
+    service_type = "managed_bot_created"
+
+
+class PaidMessagePriceChangedEvent(ServiceMessageEvent):
+    service_type = "paid_message_price_changed"
+
+
+class PaidMessagesWaivedEvent(ServiceMessageEvent):
+    service_type = "paid_messages_waived"
+
+
+class PollOptionAddedEvent(ServiceMessageEvent):
+    service_type = "poll_option_added"
+
+
+class PollOptionDeletedEvent(ServiceMessageEvent):
+    service_type = "poll_option_deleted"
+
+
+class SuggestedPostApprovedEvent(ServiceMessageEvent):
+    service_type = "suggested_post_approved"
+
+
+class SuggestedPostApprovalFailedEvent(ServiceMessageEvent):
+    service_type = "suggested_post_approval_failed"
+
+
+class SuggestedPostDeclinedEvent(ServiceMessageEvent):
+    service_type = "suggested_post_declined"
+
+
+class SuggestedPostPaidEvent(ServiceMessageEvent):
+    service_type = "suggested_post_paid"
+
+
+class SuggestedPostRefundedEvent(ServiceMessageEvent):
+    service_type = "suggested_post_refunded"
+
+
+class TonWalletTransferEvent(ServiceMessageEvent):
+    service_type = "ton_wallet_transfer"
+
+
+class VideoChatScheduledEvent(ServiceMessageEvent):
+    service_type = "video_chat_scheduled"
+
+
+class VideoChatStartedEvent(ServiceMessageEvent):
+    service_type = "video_chat_started"
+
+
+class VideoChatEndedEvent(ServiceMessageEvent):
+    service_type = "video_chat_ended"
+
+
+class VideoChatParticipantsInvitedEvent(ServiceMessageEvent):
+    service_type = "video_chat_participants_invited"
+
+
+class WebAppDataEvent(ServiceMessageEvent):
+    service_type = "web_app_data"
+
+
+_SERVICE_EVENTS = {
+    event.service_type: event for event in ServiceMessageEvent.__subclasses__()
+}
+
+
+class ChatMemberUpdatedEvent(NoticeEvent, model.ChatMemberUpdated):
+    _name = "notice.chat_member.updated"
+
+
+class MyChatMemberUpdatedEvent(ChatMemberUpdatedEvent):
+    _name = "notice.my_chat_member.updated"
+
+
+class PollEvent(NoticeEvent, model.Poll):
+    _name = "notice.poll"
 
     @override
-    def get_event_description(self) -> str:
-        assert self.pinned_message is not None
-        return (
-            f"PinnedMessage {self.pinned_message.message_id} "
-            f"@[Chat {self.pinned_message.chat.id}]: {self.get_message_description()}"
-        )
+    def get_session_id(self) -> str:
+        return f"poll_{self.id}"
 
 
-class NewChatMemberEvent(NoticeEvent):
-    message_id: int
-    from_: User | None = Field(default=None, alias="from")
-    chat: Chat
-    date: int
-    new_chat_members: list[User]
+class PollAnswerEvent(NoticeEvent, model.PollAnswer):
+    _name = "notice.poll_answer"
 
     @override
-    def get_event_name(self) -> str:
-        return "notice.chat_member.new"
+    def get_session_id(self) -> str:
+        voter = f"chat{self.voter_chat.id}" if self.voter_chat else self.get_user_id()
+        return f"poll_{self.poll_id}_{voter}"
 
 
-class LeftChatMemberEvent(NoticeEvent):
-    message_id: int
-    from_: User | None = Field(default=None, alias="from")
-    chat: Chat
-    date: int
-    left_chat_member: User
-
-    @override
-    def get_event_name(self) -> str:
-        return "notice.chat_member.left"
+class BusinessConnectionEvent(NoticeEvent, model.BusinessConnection):
+    _name = "notice.business_connection"
 
 
-class ChatMemberUpdatedEvent(NoticeEvent, ChatMemberUpdated):
-    @override
-    def get_event_name(self) -> str:
-        return "notice.chat_member.updated"
+class BusinessMessagesDeletedEvent(NoticeEvent, model.BusinessMessagesDeleted):
+    _name = "notice.deleted_business_messages"
 
 
-class PollEvent(NoticeEvent, Poll):
-    @override
-    def get_event_name(self) -> str:
-        return "notice.poll"
+class MessageReactionUpdatedEvent(NoticeEvent, model.MessageReactionUpdated):
+    _name = "notice.message_reaction"
 
 
-class PollAnswerEvent(NoticeEvent, PollAnswer):
-    @override
-    def get_event_name(self) -> str:
-        return "notice.poll_answer"
+class MessageReactionCountUpdatedEvent(NoticeEvent, model.MessageReactionCountUpdated):
+    _name = "notice.message_reaction_count"
 
 
-class NewChatTitleEvent(NoticeEvent):
-    date: int
-    from_: User | None = Field(default=None, alias="from")
-    chat: Chat
-    new_chat_title: str
-
-    @override
-    def get_event_name(self) -> str:
-        return "notice.chat.new_title"
+class PaidMediaPurchasedEvent(NoticeEvent, model.PaidMediaPurchased):
+    _name = "notice.purchased_paid_media"
 
 
-class NewChatPhotoEvent(NoticeEvent):
-    date: int
-    from_: User | None = Field(default=None, alias="from")
-    chat: Chat
-    new_chat_photo: list[PhotoSize]
+class ChatBoostUpdatedEvent(NoticeEvent, model.ChatBoostUpdated):
+    _name = "notice.chat_boost"
 
-    @override
-    def get_event_name(self) -> str:
-        return "notice.chat.new_photo"
+    @property
+    def user(self) -> model.User | None:
+        return self.boost.source.user
 
 
-class DeleteChatPhotoEvent(NoticeEvent):
-    date: int
-    from_: User | None = Field(default=None, alias="from")
-    chat: Chat
-    delete_chat_photo: Literal[True]
+class ChatBoostRemovedEvent(NoticeEvent, model.ChatBoostRemoved):
+    _name = "notice.removed_chat_boost"
 
-    @override
-    def get_event_name(self) -> str:
-        return "notice.chat.delete_photo"
+    @property
+    def user(self) -> model.User | None:
+        return self.source.user
 
 
-class ForumTopicCreatedEvent(NoticeEvent):
-    message_thread_id: int
-    from_: User | None = Field(default=None, alias="from")
-    chat: Chat
-    date: int
-    forum_topic_created: ForumTopicCreated
-
-    @override
-    def get_event_name(self) -> str:
-        return "notice.forum_topic.created"
+class ManagedBotUpdatedEvent(NoticeEvent, model.ManagedBotUpdated):
+    _name = "notice.managed_bot"
 
 
-class ForumTopicEditedEvent(NoticeEvent):
-    message_thread_id: int
-    from_: User | None = Field(default=None, alias="from")
-    chat: Chat
-    date: int
-    forum_topic_edited: ForumTopicEdited
-
-    @override
-    def get_event_name(self) -> str:
-        return "notice.forum_topic.edited"
+class BotSubscriptionUpdatedEvent(NoticeEvent, model.BotSubscriptionUpdated):
+    _name = "notice.subscription"
 
 
-class ForumTopicClosedEvent(NoticeEvent):
-    message_thread_id: int
-    from_: User | None = Field(default=None, alias="from")
-    chat: Chat
-    date: int
-    forum_topic_closed: ForumTopicClosed
-
-    @override
-    def get_event_name(self) -> str:
-        return "notice.forum_topic.closed"
-
-
-class ForumTopicReopenedEvent(NoticeEvent):
-    message_thread_id: int
-    from_: User | None = Field(default=None, alias="from")
-    chat: Chat
-    date: int
-    forum_topic_reopened: ForumTopicReopened
-
-    @override
-    def get_event_name(self) -> str:
-        return "notice.forum_topic.reopened"
-
-
-class GeneralForumTopicHiddenEvent(NoticeEvent):
-    from_: User | None = Field(default=None, alias="from")
-    chat: Chat
-    date: int
-    general_forum_topic_hidden: GeneralForumTopicHidden
-
-    @override
-    def get_event_name(self) -> str:
-        return "notice.general_forum_topic.hidden"
-
-
-class GeneralForumTopicUnhiddenEvent(NoticeEvent):
-    from_: User | None = Field(default=None, alias="from")
-    chat: Chat
-    date: int
-    general_forum_topic_unhidden: GeneralForumTopicUnhidden
-
-    @override
-    def get_event_name(self) -> str:
-        return "notice.general_forum_topic.unhidden"
+class MessageGenerationStoppedEvent(NoticeEvent, model.MessageGenerationStopped):
+    _name = "notice.stopped_message_generation"
 
 
 class RequestEvent(Event):
-    @override
-    def get_type(self) -> str:
-        return "request"
-
-    @override
-    def get_event_name(self) -> str:
-        return "request"
+    _type = _name = "request"
 
 
-class ChatJoinRequestEvent(RequestEvent, ChatJoinRequest):
-    @override
-    def get_event_name(self) -> str:
-        return "request.chat_join"
+class ChatJoinRequestEvent(RequestEvent, model.ChatJoinRequest):
+    _name = "request.chat_join"
+
+
+class ShippingQueryEvent(RequestEvent, model.ShippingQuery):
+    _name = "request.shipping_query"
+
+
+class PreCheckoutQueryEvent(RequestEvent, model.PreCheckoutQuery):
+    _name = "request.pre_checkout_query"
 
 
 class InlineEvent(Event):
-    @override
-    def get_type(self) -> str:
-        return "inline"
+    _type = _name = "inline"
 
     @override
-    def get_event_name(self) -> str:
-        return "inline"
+    def is_tome(self) -> bool:
+        return True
 
 
-class InlineQueryEvent(InlineEvent, InlineQuery):
-    @override
-    def get_event_name(self) -> str:
-        return "inline.query"
+class InlineQueryEvent(InlineEvent, model.InlineQuery):
+    _name = "inline.query"
 
     @override
     def get_message(self) -> Message:
         return Message(self.query)
 
-    @override
-    def get_plaintext(self) -> str:
-        return self.query
+
+class ChosenInlineResultEvent(InlineEvent, model.ChosenInlineResult):
+    _name = "inline.chosen_result"
 
     @override
-    def is_tome(self) -> bool:
-        return True
-
-    @override
-    def get_event_description(self) -> str:
-        return (
-            f"InlineQuery {self.id} from {self.from_.id}: "
-            + self.get_message_description()
-        )
+    def get_message(self) -> Message:
+        return Message(self.query)
 
 
-class ChosenInlineResultEvent(InlineEvent, ChosenInlineResult):
-    @override
-    def get_event_name(self) -> str:
-        return "inline.chosen_result"
+class CallbackQueryEvent(InlineEvent, model.CallbackQuery):
+    _name = "inline.callback_query"
 
-    @override
-    def get_event_description(self) -> str:
-        return (
-            f"ChosenInlineResult {self.result_id} from {self.from_.id} "
-            + f"for Query {self.query}"
-        )
-
-
-class CallbackQueryEvent(InlineEvent, CallbackQuery):
     @property
-    def chat(self) -> Chat | None:
+    def chat(self) -> model.Chat | None:
         return self.message.chat if self.message else None
 
     @property
+    def is_topic_message(self) -> bool:
+        return isinstance(self.message, model.Message) and bool(
+            self.message.is_topic_message
+        )
+
+    @property
     def message_thread_id(self) -> int | None:
-        if isinstance(self.message, TelegramMessage) and self.message.is_topic_message:
+        if isinstance(self.message, model.Message):
             return self.message.message_thread_id
         return None
 
-    @override
-    def get_user_id(self) -> str:
-        return str(self.from_.id)
+    @property
+    def direct_messages_topic(self) -> model.DirectMessagesTopic | None:
+        if isinstance(self.message, model.Message):
+            return self.message.direct_messages_topic
+        return None
+
+    @property
+    def business_connection_id(self) -> str | None:
+        if isinstance(self.message, model.Message):
+            return self.message.business_connection_id
+        return None
 
     @override
-    def get_session_id(self) -> str:
-        chat = self.chat
-        if chat is None:
-            return super().get_session_id()
-        if chat.type == "private":
-            return f"private_{chat.id}"
-        if chat.type == "channel":
-            return f"channel_{chat.id}"
-        if (thread_id := self.message_thread_id) is not None:
-            return f"group_{chat.id}_thread{thread_id}_{self.from_.id}"
-        return f"group_{chat.id}_{self.from_.id}"
+    def get_message(self) -> Message:
+        return Message(self.data or self.game_short_name or "")
+
+
+class WidgetQueryEvent(InlineEvent, model.WidgetQuery):
+    _name = "inline.widget_query"
 
     @override
-    def get_event_name(self) -> str:
-        return "inline.callback_query"
+    def get_message(self) -> Message:
+        return Message(self.data)
+
+
+class SharedWidgetQueryEvent(InlineEvent, model.SharedWidgetQuery):
+    _name = "inline.shared_widget_query"
 
     @override
-    def get_event_description(self) -> str:
-        return f"CallbackQuery {self.id} from {self.from_.id}: {self.data}"
+    def get_message(self) -> Message:
+        return Message(self.data)
 
 
-# TODO DELAY
-class ShippingQueryEvent(Event, ShippingQuery):
-    pass
-
-
-# TODO DELAY
-class PreCheckoutQueryEvent(Event, PreCheckoutQuery):
-    pass
+_UPDATE_EVENTS: dict[str, type[Event]] = {
+    "message": MessageEvent,
+    "edited_message": EditedMessageEvent,
+    "channel_post": ChannelPostEvent,
+    "edited_channel_post": EditedChannelPostEvent,
+    "business_connection": BusinessConnectionEvent,
+    "business_message": BusinessMessageEvent,
+    "edited_business_message": EditedBusinessMessageEvent,
+    "deleted_business_messages": BusinessMessagesDeletedEvent,
+    "guest_message": GuestMessageEvent,
+    "message_reaction": MessageReactionUpdatedEvent,
+    "message_reaction_count": MessageReactionCountUpdatedEvent,
+    "inline_query": InlineQueryEvent,
+    "chosen_inline_result": ChosenInlineResultEvent,
+    "callback_query": CallbackQueryEvent,
+    "widget_query": WidgetQueryEvent,
+    "shared_widget_query": SharedWidgetQueryEvent,
+    "shipping_query": ShippingQueryEvent,
+    "pre_checkout_query": PreCheckoutQueryEvent,
+    "purchased_paid_media": PaidMediaPurchasedEvent,
+    "poll": PollEvent,
+    "poll_answer": PollAnswerEvent,
+    "my_chat_member": MyChatMemberUpdatedEvent,
+    "chat_member": ChatMemberUpdatedEvent,
+    "chat_join_request": ChatJoinRequestEvent,
+    "chat_boost": ChatBoostUpdatedEvent,
+    "removed_chat_boost": ChatBoostRemovedEvent,
+    "managed_bot": ManagedBotUpdatedEvent,
+    "subscription": BotSubscriptionUpdatedEvent,
+    "stopped_message_generation": MessageGenerationStoppedEvent,
+}

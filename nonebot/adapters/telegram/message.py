@@ -1,13 +1,55 @@
+from copy import deepcopy
 from typing import Any, Literal, TypeVar
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from typing_extensions import override
 
 from nonebot.adapters import Message as BaseMessage
 from nonebot.adapters import MessageSegment as BaseMessageSegment
 
-from .model import User, MessageEntity
+from .model import (
+    User,
+    RichText,
+    InputFile,
+    LabeledPrice,
+    MessageEntity,
+    InputChecklist,
+    InputPaidMedia,
+    InputPollOption,
+    InputRichMessage,
+)
 
 TMS = TypeVar("TMS", bound="MessageSegment")
+
+
+def _rich_text(value: object, separator: str = "") -> str:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return separator.join(_rich_text(item, separator) for item in value)
+    if not isinstance(value, dict):
+        return ""
+    parts = []
+    for key in (
+        "summary",
+        "label",
+        "text",
+        "alternative_text",
+        "expression",
+        "button",
+        "blocks",
+        "items",
+        "cells",
+        "buttons",
+        "caption",
+        "credit",
+    ):
+        if key in value:
+            text = _rich_text(
+                value[key], "\n" if key in {"blocks", "items", "cells"} else ""
+            )
+            if text:
+                parts.append(text)
+    return "\n".join(parts)
 
 
 class MessageSegment(BaseMessageSegment):
@@ -22,6 +64,11 @@ class MessageSegment(BaseMessageSegment):
 
     @override
     def __str__(self) -> str:
+        if self.type == "rich_message":
+            rich = self.data["rich_message"]
+            if isinstance(rich, InputRichMessage):
+                return rich.html or rich.markdown or _rich_text(rich.model_dump())
+            return _rich_text(rich)
         if self.is_text():
             return self.data.get("text", "")
         return ""
@@ -29,16 +76,14 @@ class MessageSegment(BaseMessageSegment):
     def __repr__(self) -> str:
         if self.is_text():
             return self.data.get("text", "")
+        if self.type == "rich_message":
+            return str(self)
         params = ", ".join(
-            [
-                (
-                    f"{k}=" + f"<file {v[0]}>"
-                    if isinstance(v, tuple)
-                    else ("<bytes>" if isinstance(v, bytes) else v)
-                )
-                for k, v in self.data.items()
-                if v is not None
-            ]
+            f"{key}=<file {value[0]}>"
+            if isinstance(value, tuple)
+            else f"{key}={'<bytes>' if isinstance(value, bytes) else value}"
+            for key, value in self.data.items()
+            if value is not None
         )
         return f"[{self.type}{':' if params else ''}{params}]"
 
@@ -95,11 +140,11 @@ class MessageSegment(BaseMessageSegment):
     @staticmethod
     def poll(
         question: str,
-        options: list[str],
+        options: Sequence[str | InputPollOption],
         is_anonymous: bool | None = None,
         type: str | None = None,
         allows_multiple_answers: bool | None = None,
-        correct_option_id: int | None = None,
+        correct_option_ids: list[int] | None = None,
         explanation: str | None = None,
         open_period: int | None = None,
         close_date: int | None = None,
@@ -108,11 +153,14 @@ class MessageSegment(BaseMessageSegment):
             "poll",
             {
                 "question": question,
-                "options": options,
+                "options": [
+                    InputPollOption(text=option) if isinstance(option, str) else option
+                    for option in options
+                ],
                 "is_anonymous": is_anonymous,
                 "type": type,
                 "allows_multiple_answers": allows_multiple_answers,
-                "correct_option_id": correct_option_id,
+                "correct_option_ids": correct_option_ids,
                 "explanation": explanation,
                 "open_period": open_period,
                 "close_date": close_date,
@@ -146,20 +194,77 @@ class MessageSegment(BaseMessageSegment):
         """
         return MessageSegment("chat_action", {"action": action})
 
-    # TODO NEVER
     @staticmethod
-    def invoice():
-        raise NotImplementedError
+    def invoice(
+        title: str,
+        description: str,
+        payload: str,
+        currency: str,
+        prices: list[LabeledPrice],
+        provider_token: str | None = None,
+    ) -> "MessageSegment":
+        return MessageSegment(
+            "invoice",
+            {
+                "title": title,
+                "description": description,
+                "payload": payload,
+                "currency": currency,
+                "prices": prices,
+                "provider_token": provider_token,
+            },
+        )
 
-    # TODO NEVER
     @staticmethod
-    def contact():
-        raise NotImplementedError
+    def contact(
+        phone_number: str,
+        first_name: str,
+        last_name: str | None = None,
+        vcard: str | None = None,
+    ) -> "MessageSegment":
+        return MessageSegment(
+            "contact",
+            {
+                "phone_number": phone_number,
+                "first_name": first_name,
+                "last_name": last_name,
+                "vcard": vcard,
+            },
+        )
 
-    # TODO DELAY
     @staticmethod
-    def game():
-        raise NotImplementedError
+    def game(game_short_name: str) -> "MessageSegment":
+        return MessageSegment("game", {"game_short_name": game_short_name})
+
+    @staticmethod
+    def rich_message(rich_message: InputRichMessage) -> "MessageSegment":
+        return MessageSegment("rich_message", {"rich_message": rich_message})
+
+    @staticmethod
+    def widget(
+        html: str, width: int | None = None, height: int | None = None
+    ) -> "MessageSegment":
+        return MessageSegment(
+            "widget", {"html": html, "width": width, "height": height}
+        )
+
+    @staticmethod
+    def shared_widget(widget_id: str, chat_data: str | None = None) -> "MessageSegment":
+        return MessageSegment(
+            "shared_widget", {"widget_id": widget_id, "chat_data": chat_data}
+        )
+
+    @staticmethod
+    def paid_media(
+        star_count: int, media: list[InputPaidMedia], payload: str | None = None
+    ) -> "MessageSegment":
+        return MessageSegment(
+            "paid_media", {"star_count": star_count, "media": media, "payload": payload}
+        )
+
+    @staticmethod
+    def checklist(checklist: InputChecklist) -> "MessageSegment":
+        return MessageSegment("checklist", {"checklist": checklist})
 
 
 class Reply(MessageSegment):
@@ -170,6 +275,13 @@ class Reply(MessageSegment):
         allow_sending_without_reply: bool | None = None,
         quote: str | None = None,
         quote_position: int | None = None,
+        *,
+        ephemeral_message_id: int | None = None,
+        quote_parse_mode: str | None = None,
+        quote_entities: list[MessageEntity] | None = None,
+        quote_rich_texts: list[RichText] | None = None,
+        checklist_task_id: int | None = None,
+        poll_option_id: str | None = None,
     ):
         return Reply(
             "reply",
@@ -179,21 +291,17 @@ class Reply(MessageSegment):
                 "allow_sending_without_reply": allow_sending_without_reply,
                 "quote": quote,
                 "quote_position": quote_position,
+                "ephemeral_message_id": ephemeral_message_id,
+                "quote_parse_mode": quote_parse_mode,
+                "quote_entities": quote_entities,
+                "quote_rich_texts": quote_rich_texts,
+                "checklist_task_id": checklist_task_id,
+                "poll_option_id": poll_option_id,
             },
         )
 
-    @staticmethod
-    def markup():
-        pass
-
 
 class Entity(MessageSegment):
-    def __init__(self, type: str, data: dict[str, Any], _length: int = 0):
-        super().__init__(type, data)
-        self._length = _length
-        if _length == 0:
-            self._length = len(self.data["text"].encode("utf-16-le")) // 2
-
     @override
     def is_text(self) -> bool:
         return True
@@ -234,6 +342,25 @@ class Entity(MessageSegment):
         return Entity("phone_number", {"text": text})
 
     @staticmethod
+    def bank_card_number(text: str):
+        return Entity("bank_card_number", {"text": text})
+
+    @staticmethod
+    def ton_address(text: str):
+        return Entity("ton_address", {"text": text})
+
+    @staticmethod
+    def date_time(text: str, unix_time: int, date_time_format: str | None = None):
+        return Entity(
+            "date_time",
+            {
+                "text": text,
+                "unix_time": unix_time,
+                "date_time_format": date_time_format,
+            },
+        )
+
+    @staticmethod
     def bold(text: str):
         return Entity("bold", {"text": text})
 
@@ -258,6 +385,10 @@ class Entity(MessageSegment):
         return Entity("blockquote", {"text": text})
 
     @staticmethod
+    def expandable_blockquote(text: str):
+        return Entity("expandable_blockquote", {"text": text})
+
+    @staticmethod
     def code(text: str):
         return Entity("code", {"text": text})
 
@@ -280,91 +411,94 @@ class Entity(MessageSegment):
         )
 
     @staticmethod
-    def from_telegram_entities(text, entities: list[dict[str, Any]]) -> list["Entity"]:
-        nb_entites = []
-        offset = 0
-        text = text.encode("utf-16-le")
-        for entity in entities:
-            if entity["offset"] > offset:
-                nb_entites.append(
-                    Entity(
-                        "text",
-                        {
-                            "text": text[offset * 2 : entity["offset"] * 2].decode(
-                                "utf-16-le"
-                            )
-                        },
-                        entity["offset"] - offset,
-                    )
+    def from_telegram_entities(
+        text: str, entities: list[dict[str, Any]]
+    ) -> list["Entity"]:
+        if not entities:
+            return [Entity.text(text)]
+        encoded = text.encode("utf-16-le")
+        result: list[Entity] = []
+        outer = end = 0
+        for raw in sorted(entities, key=lambda e: (e["offset"], -e["length"])):
+            start = raw["offset"]
+            if start < end:
+                # Telegram permits nested formatting. Keep it relative to its
+                # enclosing segment so that text and command offsets stay unique.
+                nested = MessageEntity.model_validate({**raw, "offset": start - outer})
+                result[-1].data.setdefault("nested", []).append(nested)
+                continue
+            if start > end:
+                result.append(
+                    Entity.text(encoded[end * 2 : start * 2].decode("utf-16-le"))
                 )
-            nb_entity = Entity(
-                entity["type"],
-                {
-                    "text": text[
-                        entity["offset"] * 2 : (entity["offset"] + entity["length"]) * 2
-                    ].decode("utf-16-le")
-                },
-                entity["length"],
-            )
-            if "language" in entity:
-                nb_entity.data["language"] = entity["language"]
-            if "url" in entity:
-                nb_entity.data["url"] = entity["url"]
-            if "user" in entity:
-                nb_entity.data["user"] = User(**entity["user"])
-            if "custom_emoji_id" in entity:
-                nb_entity.data["custom_emoji_id"] = entity["custom_emoji_id"]
-            nb_entites.append(nb_entity)
-            offset = entity["offset"] + entity["length"]
-        if offset < len(text):
-            nb_entites.append(
-                Entity(
-                    "text",
-                    {"text": text[offset * 2 :].decode("utf-16-le")},
-                    (len(text) - offset * 2) // 2,
-                )
-            )
-        return nb_entites
+            outer = start
+            end = start + raw["length"]
+            data = {
+                k: v for k, v in raw.items() if k not in {"type", "offset", "length"}
+            }
+            if "user" in data:
+                data["user"] = User.model_validate(data["user"])
+            data["text"] = encoded[start * 2 : end * 2].decode("utf-16-le")
+            result.append(Entity(raw["type"], data))
+        if end * 2 < len(encoded):
+            result.append(Entity.text(encoded[end * 2 :].decode("utf-16-le")))
+        return result
 
     @staticmethod
-    def build_telegram_entities(entities: list["Entity"]) -> list[MessageEntity]:
-        return (
-            (
-                [
-                    MessageEntity(
-                        type=entity.type,  # type: ignore
-                        offset=sum(_._length for _ in entities[:i]),
-                        length=entity._length,
-                        url=entity.data.get("url"),
-                        user=entity.data.get("user"),
-                        language=entity.data.get("language"),
-                        custom_emoji_id=entity.data.get("custom_emoji_id"),
+    def build_telegram_entities(
+        entities: Iterable["Entity"],
+    ) -> list[MessageEntity] | None:
+        result = []
+        offset = 0
+        for entity in entities:
+            length = len(str(entity).encode("utf-16-le")) // 2
+            if entity.type != "text":
+                data = {
+                    k: v for k, v in entity.data.items() if k not in {"text", "nested"}
+                }
+                result.append(
+                    MessageEntity.model_validate(
+                        {
+                            **data,
+                            "type": entity.type,
+                            "offset": offset,
+                            "length": length,
+                        }
                     )
-                    for i, entity in enumerate(entities)
-                    if entity.is_text() and entity.type != "text"
-                ]
-                or None
-            )
-            if entities
-            else None
-        )
+                )
+                for nested in entity.data.get("nested", []):
+                    result.append(
+                        nested.model_copy(update={"offset": offset + nested.offset})
+                    )
+            offset += length
+        return result or None
 
 
 class File(MessageSegment):
     @staticmethod
+    def live_photo(
+        file: str | InputFile,
+        photo: str | InputFile,
+        has_spoiler: bool | None = None,
+    ) -> "MessageSegment":
+        return File(
+            "live_photo", {"file": file, "photo": photo, "has_spoiler": has_spoiler}
+        )
+
+    @staticmethod
     def photo(
-        file: str | bytes | tuple[str, bytes], has_spoiler: bool | None = None
+        file: str | InputFile, has_spoiler: bool | None = None
     ) -> "MessageSegment":
         return File("photo", {"file": file, "has_spoiler": has_spoiler})
 
     @staticmethod
-    def voice(file: str | bytes | tuple[str, bytes]) -> "MessageSegment":
+    def voice(file: str | InputFile) -> "MessageSegment":
         return File("voice", {"file": file})
 
     @staticmethod
     def animation(
-        file: str | bytes | tuple[str, bytes],
-        thumbnail: str | bytes | None = None,
+        file: str | InputFile,
+        thumbnail: str | InputFile | None = None,
         has_spoiler: bool | None = None,
     ) -> "MessageSegment":
         return File(
@@ -374,44 +508,53 @@ class File(MessageSegment):
 
     @staticmethod
     def audio(
-        file: str | bytes | tuple[str, bytes],
-        thumbnail: str | bytes | None = None,
+        file: str | InputFile,
+        thumbnail: str | InputFile | None = None,
     ) -> "MessageSegment":
         return File("audio", {"file": file, "thumbnail": thumbnail})
 
     @staticmethod
     def document(
-        file: str | bytes | tuple[str, bytes],
-        thumbnail: str | bytes | None = None,
+        file: str | InputFile,
+        thumbnail: str | InputFile | None = None,
     ) -> "MessageSegment":
         return File("document", {"file": file, "thumbnail": thumbnail})
 
     @staticmethod
     def video(
-        file: str | bytes | tuple[str, bytes],
-        thumbnail: str | bytes | None = None,
+        file: str | InputFile,
+        thumbnail: str | InputFile | None = None,
         has_spoiler: bool | None = None,
+        *,
+        cover: str | InputFile | None = None,
+        start_timestamp: int | None = None,
     ) -> "MessageSegment":
         return File(
             "video",
-            {"file": file, "thumbnail": thumbnail, "has_spoiler": has_spoiler},
+            {
+                "file": file,
+                "thumbnail": thumbnail,
+                "has_spoiler": has_spoiler,
+                "cover": cover,
+                "start_timestamp": start_timestamp,
+            },
         )
 
 
 class UnCombinFile(File):
     @staticmethod
-    def sticker(file: str | bytes | tuple[str, bytes]) -> "MessageSegment":
-        return File("sticker", {"file": file})
+    def sticker(file: str | InputFile) -> "MessageSegment":
+        return UnCombinFile("sticker", {"file": file})
 
     @staticmethod
     def video_note(
-        file: str | bytes | tuple[str, bytes],
-        thumbnail: str | bytes | None = None,
+        file: str | InputFile,
+        thumbnail: str | InputFile | None = None,
     ) -> "MessageSegment":
         """
         不支持 URL
         """
-        return File("video_note", {"file": file, "thumbnail": thumbnail})
+        return UnCombinFile("video_note", {"file": file, "thumbnail": thumbnail})
 
 
 class Message(BaseMessage[TMS]):
@@ -428,50 +571,92 @@ class Message(BaseMessage[TMS]):
     def _construct(msg: str) -> Iterable[MessageSegment]:
         yield Entity.text(msg)
 
+    @override
+    def extract_plain_text(self) -> str:
+        return str(self)
+
     @classmethod
-    def model_validate(cls, obj: dict[str, Any]) -> "Message":
-        msg = []
-        if "text" in obj or "caption" in obj:
-            key, entities_key = (
-                ("text", "entities")
-                if "text" in obj
-                else ("caption", "caption_entities")
+    def model_validate(
+        cls: type["Message[MessageSegment]"], obj: dict[str, Any]
+    ) -> "Message[MessageSegment]":
+        segments: list[MessageSegment] = []
+        if obj.get("text") is not None:
+            segments.extend(
+                Entity.from_telegram_entities(obj["text"], obj.get("entities") or [])
             )
-            msg.extend(
-                Entity.from_telegram_entities(obj[key], obj.get(entities_key, []))
-            )
-            del obj[key]
-            obj.pop(entities_key, None)
-        kargs = {}
-        if obj.get("has_media_spoiler", None):
-            kargs["has_spoiler"] = True
-        obj.pop("has_media_spoiler", None)
-        if "animation" in obj:
-            del obj["document"]
-        for key in tuple(obj.keys()):
-            if key == "photo":
-                seg = File("photo", {"file": obj[key][-1]["file_id"]})
-            elif key in ("voice", "audio", "animation", "document", "video"):
-                seg = File(key, {"file": obj[key]["file_id"]})
-            elif key in ("sticker", "video_note"):
-                seg = UnCombinFile(key, {"file": obj[key]["file_id"]})
-            elif key in ("dice", "poll", "location"):
-                seg = MessageSegment(key, obj[key])
-            elif key == "venue":
-                location = obj[key].pop("location")
-                seg = MessageSegment(
-                    key,
-                    {
-                        "latitude": location["latitude"],
-                        "longitude": location["longitude"],
-                        **obj[key],
-                    },
+        elif obj.get("caption") is not None:
+            segments.extend(
+                Entity.from_telegram_entities(
+                    obj["caption"], obj.get("caption_entities") or []
                 )
-            else:
+            )
+
+        # Telegram includes document, photo and location as compatibility
+        # fields for animation, live_photo and venue respectively.
+        for key in (
+            "animation",
+            "live_photo",
+            "venue",
+            "photo",
+            "voice",
+            "audio",
+            "document",
+            "video",
+            "sticker",
+            "video_note",
+            "rich_message",
+            "paid_media",
+            "story",
+            "widget",
+            "checklist",
+            "contact",
+            "dice",
+            "game",
+            "poll",
+            "location",
+            "invoice",
+            "giveaway",
+            "giveaway_winners",
+        ):
+            value = obj.get(key)
+            if value is None:
                 continue
-            if isinstance(obj[key], dict) and obj[key].get("thumbnail", None):
-                kargs["thumbnail"] = obj[key]["thumbnail"]["file_id"]
-            seg.data.update(kargs)
-            msg.append(seg)
-            del obj[key]
-        return cls(msg)
+            if key == "photo":
+                segment = File(key, {"file": value[-1]["file_id"]})
+            elif key == "live_photo":
+                segment = File(key, {"file": value["file_id"]})
+                if photo := value.get("photo") or obj.get("photo"):
+                    segment.data["photo"] = photo[-1]["file_id"]
+            elif key == "video":
+                segment = File(key, {"file": value["file_id"]})
+                if cover := value.get("cover"):
+                    segment.data["cover"] = cover[-1]["file_id"]
+                if "start_timestamp" in value:
+                    segment.data["start_timestamp"] = value["start_timestamp"]
+            elif key in ("voice", "audio", "animation", "document"):
+                segment = File(key, {"file": value["file_id"]})
+            elif key in ("sticker", "video_note"):
+                segment = UnCombinFile(key, {"file": value["file_id"]})
+            elif key == "venue":
+                data = value.copy()
+                location = data.pop("location")
+                segment = MessageSegment.venue(
+                    location["latitude"], location["longitude"], **data
+                )
+            elif key in ("rich_message", "checklist"):
+                segment = MessageSegment(key, {key: deepcopy(value)})
+            else:
+                segment = MessageSegment(key, deepcopy(value))
+            if (
+                isinstance(segment, File)
+                and isinstance(value, dict)
+                and value.get("thumbnail")
+            ):
+                segment.data["thumbnail"] = value["thumbnail"]["file_id"]
+            if obj.get("has_media_spoiler"):
+                segment.data["has_spoiler"] = True
+            if obj.get("show_caption_above_media"):
+                segment.data["show_caption_above_media"] = True
+            segments.append(segment)
+            break
+        return cls(segments)
