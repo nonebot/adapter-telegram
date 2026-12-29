@@ -1359,7 +1359,7 @@ class InputMediaAnimation(BaseModel):
     media: str | InputFile
     thumbnail: str | InputFile | None = None
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     width: int | None = None
     height: int | None = None
@@ -1372,7 +1372,7 @@ class InputMediaDocument(BaseModel):
     media: str | InputFile
     thumbnail: str | InputFile | None = None
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     disable_content_type_detection: bool | None = None
 
@@ -1382,7 +1382,7 @@ class InputMediaAudio(BaseModel):
     media: str | InputFile
     thumbnail: str | InputFile | None = None
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     duration: int | None = None
     performer: str | None = None
@@ -1393,7 +1393,7 @@ class InputMediaPhoto(BaseModel):
     type: Literal["photo"] = "photo"
     media: str | InputFile
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     show_caption_above_media: bool | None = None
     has_spoiler: bool | None = None
@@ -1404,7 +1404,7 @@ class InputMediaVideo(BaseModel):
     media: str | InputFile
     thumbnail: str | InputFile | None = None
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     show_caption_above_media: bool | None = None
     width: int | None = None
@@ -1465,7 +1465,7 @@ class InlineQueryResultsButton(BaseModel):
 
 class InputTextMessageContent(BaseModel):
     message_text: str
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     entities: list[MessageEntity] | None = None
     link_preview_options: LinkPreviewOptions | None = None
 
@@ -1539,7 +1539,7 @@ class InlineQueryResultCachedAudio(BaseModel):
     id: str
     audio_file_id: str
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     reply_markup: InlineKeyboardMarkup | None = None
     input_message_content: InputMessageContent | None = None
@@ -1552,7 +1552,7 @@ class InlineQueryResultCachedDocument(BaseModel):
     document_file_id: str
     description: str | None = None
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     reply_markup: InlineKeyboardMarkup | None = None
     input_message_content: InputMessageContent | None = None
@@ -1564,7 +1564,7 @@ class InlineQueryResultCachedGif(BaseModel):
     gif_file_id: str
     title: str | None = None
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     show_caption_above_media: bool | None = None
     reply_markup: InlineKeyboardMarkup | None = None
@@ -1577,7 +1577,7 @@ class InlineQueryResultCachedMpeg4Gif(BaseModel):
     mpeg4_file_id: str
     title: str | None = None
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     show_caption_above_media: bool | None = None
     reply_markup: InlineKeyboardMarkup | None = None
@@ -1591,7 +1591,7 @@ class InlineQueryResultCachedPhoto(BaseModel):
     title: str | None = None
     description: str | None = None
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     show_caption_above_media: bool | None = None
     reply_markup: InlineKeyboardMarkup | None = None
@@ -1613,7 +1613,7 @@ class InlineQueryResultCachedVideo(BaseModel):
     title: str
     description: str | None = None
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     show_caption_above_media: bool | None = None
     reply_markup: InlineKeyboardMarkup | None = None
@@ -1626,7 +1626,7 @@ class InlineQueryResultCachedVoice(BaseModel):
     voice_file_id: str
     title: str
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     reply_markup: InlineKeyboardMarkup | None = None
     input_message_content: InputMessageContent | None = None
@@ -1652,7 +1652,7 @@ class InlineQueryResultAudio(BaseModel):
     audio_url: str
     title: str
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     performer: str | None = None
     audio_duration: int | None = None
@@ -1686,7 +1686,7 @@ class InlineQueryResultDocument(BaseModel):
     id: str
     title: str
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     document_url: str
     mime_type: str
@@ -1709,7 +1709,7 @@ class InlineQueryResultGif(BaseModel):
     thumbnail_mime_type: str | None = None
     title: str | None = None
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     show_caption_above_media: bool | None = None
     reply_markup: InlineKeyboardMarkup | None = None
@@ -1744,7 +1744,7 @@ class InlineQueryResultMpeg4Gif(BaseModel):
     thumbnail_mime_type: str | None = None
     title: str | None = None
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     show_caption_above_media: bool | None = None
     reply_markup: InlineKeyboardMarkup | None = None
@@ -1761,7 +1761,7 @@ class InlineQueryResultPhoto(BaseModel):
     title: str | None = None
     description: str | None = None
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     show_caption_above_media: bool | None = None
     reply_markup: InlineKeyboardMarkup | None = None
@@ -1794,7 +1794,7 @@ class InlineQueryResultVideo(BaseModel):
     thumbnail_url: str
     title: str
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     show_caption_above_media: bool | None = None
     video_width: int | None = None
@@ -1811,7 +1811,7 @@ class InlineQueryResultVoice(BaseModel):
     voice_url: str
     title: str
     caption: str | None = None
-    parse_mode: Literal["MarkdownV2", "MarkdownHTML"] | None = None
+    parse_mode: Literal["MarkdownV2", "Markdown", "HTML"] | None = None
     caption_entities: list[MessageEntity] | None = None
     voice_duration: int | None = None
     reply_markup: InlineKeyboardMarkup | None = None
