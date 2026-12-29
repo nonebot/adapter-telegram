@@ -68,7 +68,7 @@ telegram_proxy = "http://127.0.0.1:10809"
 telegram_bots = [{"token": "1234567890:ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHI", "is_test": true}]
 ```
 
-下载文件时，使用 `bot.bot_config.build_url(file_path, file=True)` 生成对应环境的下载地址，参见[下载示例](./example/download.py)。
+测试环境的文件下载地址也需要在 token 后加上 `/test`，参见[下载示例](./example/download.py)。
 
 ### 使用 Long polling 获取事件（推荐）
 

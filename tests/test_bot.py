@@ -57,18 +57,6 @@ async def test_get_updates_request(app: App, config: BotConfig, expected_url: st
     assert timeout.total == DEFAULT_TIMEOUT.total
 
 
-def test_file_url():
-    assert bot_config.build_url("photos/a.jpg", file=True) == (
-        f"https://api.telegram.org/file/bot{bot_config.token}/photos/a.jpg"
-    )
-    config = BotConfig(
-        token=bot_config.token, api_server="https://example.org/proxy/", is_test=True
-    )
-    assert config.build_url("photos/a.jpg", file=True) == (
-        f"https://example.org/proxy/file/bot{bot_config.token}/test/photos/a.jpg"
-    )
-
-
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("text", "entity", "reply", "expected", "to_me"),

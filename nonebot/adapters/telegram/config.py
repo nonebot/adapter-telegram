@@ -18,12 +18,6 @@ class BotConfig(BaseModel):
     is_test: bool = False
     is_webhook: bool = False
 
-    def build_url(self, path: str, *, file: bool = False) -> str:
-        """构造 Bot API 请求或文件下载地址。"""
-        prefix = "file/bot" if file else "bot"
-        test = "/test" if self.is_test else ""
-        return f"{self.api_server.rstrip('/')}/{prefix}{self.token}{test}/{path}"
-
 
 class AdapterConfig(BaseModel):
     """
