@@ -171,6 +171,88 @@ async def test_check_tome(app: App, text, entity, reply, expected, to_me):
             assert event.get_message()[0].type == "bot_command"
 
 
+@pytest.mark.parametrize("with_polling", [False, True])
+async def test_adapter_shutdown(monkeypatch: pytest.MonkeyPatch, with_polling: bool):
+    import asyncio
+
+    from httpx import AsyncClient, ASGITransport
+
+    from nonebot.config import Env, Config
+    from nonebot.drivers.fastapi import Driver
+    from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.model import BotFullInfo
+
+    bots = [{"token": "1:test", "is_webhook": True, "allowed_updates": ["message"]}]
+    if with_polling:
+        bots.append({"token": "2:test"})
+    driver = Driver(
+        Env(), Config(telegram_bots=bots, telegram_webhook_url="https://example.org")
+    )
+    adapter = Adapter(driver)
+    polling = asyncio.Event()
+    handling = asyncio.Event()
+    finished = set()
+    webhooks = []
+
+    async def call_api(bot, api, **params):
+        if api == "get_me":
+            return BotFullInfo.model_construct(username=f"bot{bot.self_id}")
+        if api == "set_webhook":
+            webhooks.append(params)
+        if api == "get_updates":
+            polling.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                finished.add("poll")
+        return True
+
+    async def handle_event(bot, event):
+        handling.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            finished.add("webhook")
+
+    monkeypatch.setattr(Bot, "call_api", call_api)
+    monkeypatch.setattr(Bot, "handle_event", handle_event)
+    async with driver.asgi.router.lifespan_context(driver.asgi):
+        if with_polling:
+            await asyncio.wait_for(polling.wait(), timeout=2)
+        assert set(driver.bots) == ({"1", "2"} if with_polling else {"1"})
+        assert webhooks == [
+            {
+                "url": "https://example.org/telegram",
+                "secret_token": adapter.bots["1"].secret_token,
+                "allowed_updates": ["message"],
+            }
+        ]
+        async with AsyncClient(transport=ASGITransport(app=driver.asgi)) as client:
+            url = webhooks[0]["url"]
+            assert (await client.post(url)).status_code == 401
+            response = await client.post(
+                url,
+                headers={
+                    "X-Telegram-Bot-Api-Secret-Token": webhooks[0]["secret_token"]
+                },
+                json={
+                    "update_id": 1,
+                    "message": {
+                        "message_id": 2,
+                        "date": 1,
+                        "chat": {"id": 42, "type": "private"},
+                        "text": "hello",
+                    },
+                },
+            )
+            assert response.status_code == 204
+        await asyncio.wait_for(handling.wait(), timeout=2)
+
+    assert not driver.bots
+    assert not adapter.bots
+    assert finished == ({"poll", "webhook"} if with_polling else {"webhook"})
+
+
 async def test_update_delivery(app: App, monkeypatch: pytest.MonkeyPatch):
     import asyncio
 
@@ -192,7 +274,7 @@ async def test_update_delivery(app: App, monkeypatch: pytest.MonkeyPatch):
     }
     update = Update.model_validate(raw)
     offsets = []
-    events = []
+    events = asyncio.Queue()
 
     async def call_api(api, **params):
         if api == "get_me":
@@ -204,32 +286,34 @@ async def test_update_delivery(app: App, monkeypatch: pytest.MonkeyPatch):
             raise asyncio.CancelledError
         return True
 
-    async def receive(event):
-        events.append(event)
-
     monkeypatch.setattr(bot, "call_api", call_api)
-    monkeypatch.setattr(bot, "handle_event", receive)
-    try:
-        with pytest.raises(asyncio.CancelledError):
-            await adapter.poll(bot)
-        await asyncio.gather(*adapter.tasks)
-        assert offsets == [None, 18]
-        assert events[0].telegram_model is update
+    monkeypatch.setattr(bot, "handle_event", events.put)
+    with pytest.raises(asyncio.CancelledError):
+        await adapter.poll(bot)
+    assert bot.self_id not in adapter.bots
+    assert offsets == [None, 18]
+    polled = await asyncio.wait_for(events.get(), timeout=2)
+    assert polled.telegram_model is update
 
+    webhook_bot = Bot(
+        adapter, "456", config=BotConfig(token="456:test", is_webhook=True)
+    )
+    monkeypatch.setattr(webhook_bot, "handle_event", events.put)
+    adapter.bot_connect(webhook_bot)
+    try:
         request = Request(
             "POST",
             "https://example.org/telegram",
-            headers={"X-Telegram-Bot-Api-Secret-Token": bot.secret_token},
+            headers={"X-Telegram-Bot-Api-Secret-Token": webhook_bot.secret_token},
             content=json.dumps(raw).encode(),
         )
         assert (await adapter.handle_http(request)).status_code == 204
-        await asyncio.gather(*adapter.tasks)
-        polled, webhook = events
+        webhook = await asyncio.wait_for(events.get(), timeout=2)
         assert webhook.get_plaintext() == polled.get_plaintext() == "hello"
         assert webhook.get_target() == polled.get_target()
         assert webhook.telegram_model == update
     finally:
-        adapter.bot_disconnect(bot)
+        adapter.bot_disconnect(webhook_bot)
 
 
 async def test_guest_message_uses_query_instead_of_chat(app: App):

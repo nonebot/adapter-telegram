@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 请求与连接管理
+
+- 将 Telegram 请求编码、文件上传和响应解析集中到 `request.py`，通过 NoneBot Driver 发送请求。
+- 由 NoneBot Driver 管理轮询和事件处理任务。关闭时，适配器会断开每个机器人的连接，纯 Webhook 和混合模式下的后台任务都会随 Driver 退出。
+
 ### 事件系统
 
 - 新增 `Event.from_update()`，轮询直接复用已解析的 `Update`，首批更新立即分发。

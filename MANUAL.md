@@ -152,7 +152,7 @@ telegram_bots = [{"token": "1234567890:ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHI", "al
 
 ### 使用 Long polling 获取事件（推荐）
 
-只要不在 `env` 文件中设置 `url`，默认使用 long polling 模式。
+每个机器人默认使用 Long polling。可以在同一个 `telegram_bots` 列表中混用两种模式，为需要 Webhook 的机器人设置 `is_webhook = true`。
 
 ### 使用 Webhook 获取事件（不推荐）
 
@@ -164,7 +164,7 @@ telegram_bots = [{"token": "1234567890:ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHI", "al
 
 Telegram Bot 的 webhook 必须使用 https 协议，所以你需要公网 IP、域名，以及 TLS 证书，并通过反向代理等方式使 NoneBot 能够接受到来自 Telegram 服务器的 webhook 消息。
 
-要令 Telegram 适配器启用此模式，需要将域名填入 `env` 文件：
+在 `env` 文件中填写公网地址。适配器会自动追加 `/telegram`，并通过 Telegram 的 `secret_token` 区分共用该地址的机器人：
 
 ```dotenv
 telegram_bots = [{"token": "1234567890:ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHI", "is_webhook": true}]
