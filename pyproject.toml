@@ -6,7 +6,7 @@ authors = [{ name = "Jigsaw", email = "j1g5aw@foxmail.com" }]
 dependencies = [
     "nonebot2<3.0.0,>=2.5.0",
     "anyio<5.0.0,>=4.2.0",
-    "pydantic >=2.0.3,<3.0.0,!=2.5.0,!=2.5.1",
+    "pydantic >=2.4.2,<3.0.0,!=2.5.0,!=2.5.1",
 ]
 requires-python = ">=3.11,<4.0"
 readme = "README.md"

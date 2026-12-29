@@ -117,7 +117,9 @@ class Adapter(BaseAdapter):
         await bot.handle_event(event)
 
     async def __bot_pre_setup(self, bot: Bot):
-        bot.username = (await bot.get_me()).username
+        me = await bot.get_me()
+        bot.username = me.username
+        bot.active_usernames = {name.lower() for name in me.active_usernames or ()}
         log("INFO", "Delete old webhook")
         await bot.delete_webhook()
 
@@ -130,6 +132,7 @@ class Adapter(BaseAdapter):
                 await bot.set_webhook(
                     url=f"{self.adapter_config.telegram_webhook_url}/telegram",
                     secret_token=bot.secret_token,
+                    allowed_updates=bot.bot_config.allowed_updates,
                 )
                 self.bot_connect(bot)
             except Exception as e:
@@ -148,7 +151,11 @@ class Adapter(BaseAdapter):
         update_offset = None
         while True:
             try:
-                updates = await bot.get_updates(offset=update_offset, timeout=30)
+                updates = await bot.get_updates(
+                    offset=update_offset,
+                    timeout=30,
+                    allowed_updates=bot.bot_config.allowed_updates,
+                )
                 if update_offset is not None:
                     for update in updates:
                         update_offset = update.update_id + 1

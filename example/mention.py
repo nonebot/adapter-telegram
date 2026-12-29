@@ -15,6 +15,8 @@ MessageEventHasUser = PrivateMessageEvent | GroupMessageEvent
 async def _(bot: Bot, event: MessageEventHasUser):
     # 获取一个 User 对象，这里从 event 获取用户的 User 对象
     user = event.from_
+    if user is None:
+        return
 
     # 获取用户名
     username = user.username

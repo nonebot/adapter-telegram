@@ -10,6 +10,7 @@ class BotConfig(BaseModel):
       - ``api_server``: 自定义 API 服务器
       - ``is_test``: 是否为 Telegram 测试服务器中的机器人
       - ``is_webhook``: 是否使用 webhook
+      - ``allowed_updates``: 订阅的 Telegram 更新类型，省略时沿用服务端设置
 
     """
 
@@ -17,6 +18,7 @@ class BotConfig(BaseModel):
     api_server: str = "https://api.telegram.org/"
     is_test: bool = False
     is_webhook: bool = False
+    allowed_updates: list[str] | None = None
 
 
 class AdapterConfig(BaseModel):
