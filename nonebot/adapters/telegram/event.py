@@ -1,13 +1,12 @@
 from copy import deepcopy
-from typing import Literal, Optional
+from typing import Literal
 from typing_extensions import Protocol, override, runtime_checkable
 
 from pydantic import Field
-from nonebot.utils import escape_tag
 
+from nonebot.utils import escape_tag
 from nonebot.adapters import Event as BaseEvent
 
-from .message import Message
 from .model import (
     Chat,
     Poll,
@@ -29,6 +28,7 @@ from .model import (
     GeneralForumTopicHidden,
     GeneralForumTopicUnhidden,
 )
+from .message import Message
 
 
 @runtime_checkable
@@ -37,7 +37,7 @@ class EventWithChat(Protocol):
 
 
 class Event(BaseEvent):
-    telegram_model: Update = Field(default=None)
+    telegram_model: Update | None = Field(default=None)
 
     @classmethod
     def __parse_event(cls, obj: dict) -> "Event":
@@ -129,17 +129,17 @@ class MessageEvent(Event):
     message_id: int
     date: int
     chat: Chat
-    forward_from: Optional[User] = None
-    forward_from_chat: Optional[Chat] = None
-    forward_from_message_id: Optional[int] = None
-    forward_signature: Optional[str] = None
-    forward_sender_name: Optional[str] = None
-    forward_date: Optional[int] = None
-    via_bot: Optional[User] = None
-    has_protected_content: Optional[Literal[True]] = None
-    media_group_id: Optional[str] = None
-    author_signature: Optional[str] = None
-    reply_to_message: Optional["MessageEvent"] = None
+    forward_from: User | None = None
+    forward_from_chat: Chat | None = None
+    forward_from_message_id: int | None = None
+    forward_signature: str | None = None
+    forward_sender_name: str | None = None
+    forward_date: int | None = None
+    via_bot: User | None = None
+    has_protected_content: Literal[True] | None = None
+    media_group_id: str | None = None
+    author_signature: str | None = None
+    reply_to_message: "MessageEvent | None" = None
     message: Message = Message()
     original_message: Message = Message()
     _tome: bool = False
@@ -227,7 +227,7 @@ class GroupMessageEvent(MessageEvent):
         return event
 
     from_: User = Field(alias="from")
-    sender_chat: Optional[Chat] = None
+    sender_chat: Chat | None = None
 
     @override
     def get_event_name(self) -> str:
@@ -269,7 +269,7 @@ class ForumTopicMessageEvent(GroupMessageEvent):
 
 
 class ChannelPostEvent(MessageEvent):
-    sender_chat: Optional[Chat] = None
+    sender_chat: Chat | None = None
 
     @override
     def get_event_name(self) -> str:
@@ -284,11 +284,11 @@ class EditedMessageEvent(Event):
     message_id: int
     date: int
     chat: Chat
-    via_bot: Optional[User] = None
+    via_bot: User | None = None
     edit_date: int
-    media_group_id: Optional[str] = None
-    author_signature: Optional[str] = None
-    reply_to_message: Optional["MessageEvent"] = None
+    media_group_id: str | None = None
+    author_signature: str | None = None
+    reply_to_message: "MessageEvent | None" = None
     message: Message = Message()
 
     @classmethod
@@ -335,7 +335,7 @@ class EditedMessageEvent(Event):
 
 class PrivateEditedMessageEvent(EditedMessageEvent):
     from_: User = Field(alias="from")
-    sender_chat: Optional[Chat] = None
+    sender_chat: Chat | None = None
 
     @override
     def get_event_name(self) -> str:
@@ -362,8 +362,8 @@ class PrivateEditedMessageEvent(EditedMessageEvent):
 
 
 class GroupEditedMessageEvent(EditedMessageEvent):
-    from_: User = Field(default=None, alias="from")
-    sender_chat: Optional[Chat] = None
+    from_: User | None = Field(default=None, alias="from")
+    sender_chat: Chat | None = None
 
     @classmethod
     def __parse_event(cls, obj: dict) -> "Event":
@@ -380,14 +380,17 @@ class GroupEditedMessageEvent(EditedMessageEvent):
 
     @override
     def get_user_id(self) -> str:
+        assert self.from_ is not None
         return str(self.from_.id)
 
     @override
     def get_session_id(self) -> str:
+        assert self.from_ is not None
         return f"group_{self.chat.id}_{self.from_.id}"
 
     @override
     def get_event_description(self) -> str:
+        assert self.from_ is not None
         return (
             f"EditedMessage {self.message_id} from {self.from_.id}"
             f"@[Chat {self.chat.id}]: {self.get_message_description()}"
@@ -403,10 +406,12 @@ class ForumTopicEditedMessageEvent(GroupEditedMessageEvent):
 
     @override
     def get_session_id(self) -> str:
+        assert self.from_ is not None
         return f"group_{self.chat.id}_thread{self.message_thread_id}_{self.from_.id}"
 
     @override
     def get_event_description(self) -> str:
+        assert self.from_ is not None
         return (
             f"EditedMessage {self.message_id} from {self.from_.id}@[Chat {self.chat.id}"
             f" Thread {self.message_thread_id}]: {self.get_message_description()}"
@@ -414,7 +419,7 @@ class ForumTopicEditedMessageEvent(GroupEditedMessageEvent):
 
 
 class EditedChannelPostEvent(EditedMessageEvent):
-    sender_chat: Optional[Chat] = None
+    sender_chat: Chat | None = None
 
     @override
     def get_event_name(self) -> str:
@@ -466,11 +471,11 @@ class NoticeEvent(Event):
 
 class PinnedMessageEvent(NoticeEvent):
     message_id: int
-    from_: Optional[User] = Field(alias="from")
-    sender_chat: Optional[Chat] = None
+    from_: User | None = Field(alias="from")
+    sender_chat: Chat | None = None
     chat: Chat
     date: int
-    pinned_message: MessageEvent = Field(default=None)
+    pinned_message: MessageEvent | None = Field(default=None)
 
     @classmethod
     def __parse_event(cls, obj: dict):
@@ -485,10 +490,12 @@ class PinnedMessageEvent(NoticeEvent):
 
     @override
     def get_message(self) -> Message:
+        assert self.pinned_message is not None
         return self.pinned_message.get_message()
 
     @override
     def get_event_description(self) -> str:
+        assert self.pinned_message is not None
         return (
             f"PinnedMessage {self.pinned_message.message_id} "
             f"@[Chat {self.pinned_message.chat.id}]: {self.get_message_description()}"
@@ -497,7 +504,7 @@ class PinnedMessageEvent(NoticeEvent):
 
 class NewChatMemberEvent(NoticeEvent):
     message_id: int
-    from_: Optional[User] = Field(default=None, alias="from")
+    from_: User | None = Field(default=None, alias="from")
     chat: Chat
     date: int
     new_chat_members: list[User]
@@ -509,7 +516,7 @@ class NewChatMemberEvent(NoticeEvent):
 
 class LeftChatMemberEvent(NoticeEvent):
     message_id: int
-    from_: Optional[User] = Field(default=None, alias="from")
+    from_: User | None = Field(default=None, alias="from")
     chat: Chat
     date: int
     left_chat_member: User
@@ -539,7 +546,7 @@ class PollAnswerEvent(NoticeEvent, PollAnswer):
 
 class NewChatTitleEvent(NoticeEvent):
     date: int
-    from_: Optional[User] = Field(default=None, alias="from")
+    from_: User | None = Field(default=None, alias="from")
     chat: Chat
     new_chat_title: str
 
@@ -550,7 +557,7 @@ class NewChatTitleEvent(NoticeEvent):
 
 class NewChatPhotoEvent(NoticeEvent):
     date: int
-    from_: Optional[User] = Field(default=None, alias="from")
+    from_: User | None = Field(default=None, alias="from")
     chat: Chat
     new_chat_photo: list[PhotoSize]
 
@@ -561,7 +568,7 @@ class NewChatPhotoEvent(NoticeEvent):
 
 class DeleteChatPhotoEvent(NoticeEvent):
     date: int
-    from_: Optional[User] = Field(default=None, alias="from")
+    from_: User | None = Field(default=None, alias="from")
     chat: Chat
     delete_chat_photo: Literal[True]
 
@@ -572,7 +579,7 @@ class DeleteChatPhotoEvent(NoticeEvent):
 
 class ForumTopicCreatedEvent(NoticeEvent):
     message_thread_id: int
-    from_: Optional[User] = Field(default=None, alias="from")
+    from_: User | None = Field(default=None, alias="from")
     chat: Chat
     date: int
     forum_topic_created: ForumTopicCreated
@@ -584,7 +591,7 @@ class ForumTopicCreatedEvent(NoticeEvent):
 
 class ForumTopicEditedEvent(NoticeEvent):
     message_thread_id: int
-    from_: Optional[User] = Field(default=None, alias="from")
+    from_: User | None = Field(default=None, alias="from")
     chat: Chat
     date: int
     forum_topic_edited: ForumTopicEdited
@@ -596,7 +603,7 @@ class ForumTopicEditedEvent(NoticeEvent):
 
 class ForumTopicClosedEvent(NoticeEvent):
     message_thread_id: int
-    from_: Optional[User] = Field(default=None, alias="from")
+    from_: User | None = Field(default=None, alias="from")
     chat: Chat
     date: int
     forum_topic_closed: ForumTopicClosed
@@ -608,7 +615,7 @@ class ForumTopicClosedEvent(NoticeEvent):
 
 class ForumTopicReopenedEvent(NoticeEvent):
     message_thread_id: int
-    from_: Optional[User] = Field(default=None, alias="from")
+    from_: User | None = Field(default=None, alias="from")
     chat: Chat
     date: int
     forum_topic_reopened: ForumTopicReopened
@@ -619,7 +626,7 @@ class ForumTopicReopenedEvent(NoticeEvent):
 
 
 class GeneralForumTopicHiddenEvent(NoticeEvent):
-    from_: Optional[User] = Field(default=None, alias="from")
+    from_: User | None = Field(default=None, alias="from")
     chat: Chat
     date: int
     general_forum_topic_hidden: GeneralForumTopicHidden
@@ -630,7 +637,7 @@ class GeneralForumTopicHiddenEvent(NoticeEvent):
 
 
 class GeneralForumTopicUnhiddenEvent(NoticeEvent):
-    from_: Optional[User] = Field(default=None, alias="from")
+    from_: User | None = Field(default=None, alias="from")
     chat: Chat
     date: int
     general_forum_topic_unhidden: GeneralForumTopicUnhidden
@@ -705,7 +712,7 @@ class ChosenInlineResultEvent(InlineEvent, ChosenInlineResult):
 
 
 class CallbackQueryEvent(InlineEvent, CallbackQuery):
-    chat: Chat = Field(default=None)
+    chat: Chat | None = Field(default=None)
 
     @override
     def get_event_name(self) -> str:

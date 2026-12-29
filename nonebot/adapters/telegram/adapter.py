@@ -1,21 +1,28 @@
 import json
+from typing import Any, cast
 import asyncio
 from collections.abc import Iterable
 from typing_extensions import override
-from typing import Any, Union, Optional, cast
 
 import anyio
-from pydantic.main import BaseModel
-from pydantic.json import pydantic_encoder
-from nonebot.utils import escape_tag, logger_wrapper
-from nonebot.drivers import URL, Driver, Request, Response, HTTPServerSetup
+from pydantic_core import to_json
 
+from nonebot.utils import UNSET, escape_tag, logger_wrapper
+from nonebot.drivers import (
+    URL,
+    DEFAULT_TIMEOUT,
+    Driver,
+    Request,
+    Timeout,
+    Response,
+    HTTPServerSetup,
+)
 from nonebot.adapters import Adapter as BaseAdapter
 
 from .bot import Bot
 from .event import Event
-from .config import AdapterConfig
 from .model import InputFile, InputMedia
+from .config import AdapterConfig
 from .exception import ActionFailed, NetworkError, ApiNotAvailable
 
 
@@ -31,7 +38,7 @@ class Adapter(BaseAdapter):
     def __init__(self, driver: Driver, **kwargs: Any):
         super().__init__(driver, **kwargs)
         self.adapter_config = AdapterConfig(**self.config.model_dump())
-        self.tasks: list[asyncio.Task] = []
+        self.tasks: set[asyncio.Task] = set()
         self.setup()
 
     @classmethod
@@ -90,11 +97,13 @@ class Adapter(BaseAdapter):
                 if update_offset is not None:
                     for update in updates:
                         update_offset = update.update_id + 1
-                        asyncio.create_task(
+                        task = asyncio.create_task(
                             self.__handle_update(
                                 bot, update.model_dump(by_alias=True, exclude_none=True)
                             )
                         )
+                        self.tasks.add(task)
+                        task.add_done_callback(self.tasks.discard)
                 elif updates:
                     update_offset = updates[0].update_id
             except Exception as e:
@@ -104,7 +113,9 @@ class Adapter(BaseAdapter):
     def setup_polling(self, bot: Bot):
         @self.on_ready
         async def _():
-            self.tasks.append(asyncio.create_task(self.poll(bot)))
+            task = asyncio.create_task(self.poll(bot))
+            self.tasks.add(task)
+            task.add_done_callback(self.tasks.discard)
 
         @self.driver.on_shutdown
         async def _():
@@ -120,7 +131,9 @@ class Adapter(BaseAdapter):
             if bot.secret_token == token:
                 if request.content:
                     update: dict = json.loads(request.content)
-                    asyncio.create_task(self.__handle_update(bot, update))
+                    task = asyncio.create_task(self.__handle_update(bot, update))
+                    self.tasks.add(task)
+                    task.add_done_callback(self.tasks.discard)
                 return Response(204)
         return Response(401)
 
@@ -152,12 +165,23 @@ class Adapter(BaseAdapter):
             s.capitalize() for s in api.split("_")[1:]
         )
         data = _escape_none(data)
+        request_timeout = UNSET
+        if api == "getUpdates":
+            timeout = data.get("timeout")
+            if not isinstance(timeout, bool) and isinstance(timeout, int | float):
+                # Telegram timeout is server-side long polling; the HTTP read
+                # timeout must be slightly longer.
+                request_timeout = Timeout(
+                    total=DEFAULT_TIMEOUT.total,
+                    connect=DEFAULT_TIMEOUT.connect,
+                    read=float(timeout) + 5,
+                )
 
         # 分离文件到 files
         files: dict[str, tuple[str, bytes]] = {}
         bytes_upload_count = 0
 
-        async def process_input_file(file: Union[InputFile, str]) -> Optional[str]:
+        async def process_input_file(file: InputFile | str) -> str | None:
             """处理传过来的文件，如果文件被添加到 files 列表则返回文件名"""
             nonlocal bytes_upload_count
             filename = None
@@ -206,7 +230,7 @@ class Adapter(BaseAdapter):
         ):
             type = api[4:].lower()
             for key in (type, "thumbnail"):
-                value = cast(Optional[Union[str, bytes]], data.pop(key, None))
+                value = cast(str | bytes | None, data.pop(key, None))
                 if value:
                     filename = await process_input_file(value)
                     data[key] = f"attach://{filename}" if filename else value
@@ -214,16 +238,9 @@ class Adapter(BaseAdapter):
         # 最后处理 data 以符合 DataTypes
         for key in data:
             if not isinstance(data[key], str):
-                data[key] = json.dumps(
-                    data[key],
-                    default=(
-                        lambda o: (
-                            o.model_dump(exclude_none=True)
-                            if isinstance(o, BaseModel)
-                            else pydantic_encoder(o)
-                        )
-                    ),
-                )
+                data[key] = to_json(
+                    data[key], by_alias=False, exclude_none=True
+                ).decode()
 
         log("DEBUG", f"Calling API <y>{api}</y>")
         log("DEBUG", f"Calling API <y>{escape_tag(str(data))}</y>")
@@ -234,6 +251,7 @@ class Adapter(BaseAdapter):
             data=data if files else None,
             json=data if not files else None,
             files=files,  # type: ignore
+            timeout=request_timeout,
             proxy=self.adapter_config.proxy,
         )
         try:

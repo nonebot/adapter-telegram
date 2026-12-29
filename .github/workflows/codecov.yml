@@ -6,7 +6,10 @@ on:
       - beta
   pull_request:
     paths:
-      - "nonebot/adapter/telegram/**"
+      - ".github/workflows/codecov.yml"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "nonebot/adapters/telegram/**"
       - "tests/**"
 
 jobs:
@@ -18,7 +21,7 @@ jobs:
       cancel-in-progress: true
     strategy:
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         os: [ubuntu-latest, windows-latest, macos-latest]
       fail-fast: false
     env:
@@ -28,22 +31,16 @@ jobs:
     steps:
       - uses: actions/checkout@v3
 
-      - name: Setup Python environment
-        uses: ./.github/actions/setup-python
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install dependencies
-        run: pdm install -G tests -G nonebot
-
       - name: Run Pytest
-        run: |
-          cd tests/
-          pdm run pytest -n auto --cov-report xml
+        run: uv run --locked --no-dev --group tests pytest -n auto --cov-report xml
 
       - name: Upload coverage report
         uses: codecov/codecov-action@v3
         with:
           env_vars: OS,PYTHON_VERSION
-          files: ./tests/coverage.xml
+          files: ./coverage.xml
           flags: unittests

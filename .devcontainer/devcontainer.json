@@ -2,19 +2,19 @@
     "name": "Default Linux Universal",
     "image": "mcr.microsoft.com/devcontainers/universal:2-linux",
     "features": {
-        "ghcr.io/devcontainers-contrib/features/pre-commit:2": {}
+        "ghcr.io/va-h/devcontainers-features/uv:1": {}
     },
-    "postCreateCommand": "mkdir -p __pypackages__ && pipx install pdm && pdm --pep582 >> ~/.bashrc && pdm plugin add pdm-vscode && pdm use python && pdm install && pre-commit uninstall && pre-commit install",
+    "postCreateCommand": "uv sync --locked && uv run pre-commit install",
     "customizations": {
         "vscode": {
             "settings": {
-                "python.linting.pylintEnabled": false,
+                "python.defaultInterpreterPath": "${workspaceFolder}/.venv",
                 "python.analysis.diagnosticMode": "workspace",
                 "python.analysis.typeCheckingMode": "basic",
                 "[python]": {
-                    "editor.defaultFormatter": "ms-python.black-formatter",
+                    "editor.defaultFormatter": "charliermarsh.ruff",
                     "editor.codeActionsOnSave": {
-                        "source.organizeImports": true
+                        "source.organizeImports.ruff": "explicit"
                     }
                 },
                 "files.exclude": {
@@ -28,8 +28,7 @@
             "extensions": [
                 "ms-python.python",
                 "ms-python.vscode-pylance",
-                "ms-python.isort",
-                "ms-python.black-formatter",
+                "charliermarsh.ruff",
                 "EditorConfig.EditorConfig",
                 "tamasfe.even-better-toml"
             ]
