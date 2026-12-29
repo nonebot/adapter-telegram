@@ -36,7 +36,7 @@ uv run pytest
 
 ### 使用 GitHub Codespaces（Dev Container）
 
-[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://github.com/codespaces/new?hide_repo_select=true&ref=beta&repo=370031734)
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://github.com/codespaces/new?hide_repo_select=true&ref=main&repo=370031734)
 
 ### Commit 规范
 
@@ -52,7 +52,7 @@ nonemoji commit [-e EMOJI] [-m MESSAGE] [-- ...]
 
 ### 工作流概述
 
-请在 fork 本仓库后，向本仓库的 `beta` 分支发起 Pull Request，注意遵循先前提到的 commit message 规范创建 commit。我将在 code review 通过后通过 squash merge 方式将您的贡献合并到主分支。
+请在 fork 本仓库后，向本仓库的 `main` 分支发起 Pull Request，注意遵循先前提到的 commit message 规范创建 commit。我将在 code review 通过后通过 squash merge 方式将您的贡献合并到主分支。
 
 ### 撰写文档
 

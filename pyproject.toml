@@ -24,8 +24,8 @@ classifiers = [
 [project.urls]
 homepage = "https://nonebot.dev/"
 repository = "https://github.com/nonebot/adapter-telegram"
-documentation = "https://github.com/nonebot/adapter-telegram/blob/beta/MANUAL.md"
-changelog = "https://github.com/nonebot/adapter-telegram/blob/beta/CHANGELOG.md"
+documentation = "https://github.com/nonebot/adapter-telegram/blob/main/MANUAL.md"
+changelog = "https://github.com/nonebot/adapter-telegram/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [

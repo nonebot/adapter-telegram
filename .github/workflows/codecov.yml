@@ -3,7 +3,7 @@ name: Code Coverage
 on:
   push:
     branches:
-      - beta
+      - main
   pull_request:
     paths:
       - ".github/workflows/codecov.yml"

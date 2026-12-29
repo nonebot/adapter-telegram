@@ -61,7 +61,7 @@ async def _(bot: Bot, event: MessageEvent):
             File.photo(("test.png", await f.read()))
             + File.photo("./docs/logo.png")
             + File.photo(
-                "https://raw.githubusercontent.com/nonebot/adapter-telegram/beta/docs/logo.png"
+                "https://raw.githubusercontent.com/nonebot/adapter-telegram/main/docs/logo.png"
             ),
         )
 
@@ -84,7 +84,7 @@ async def _(bot: Bot, event: MessageEvent):
                 InputMediaPhoto(media=("test.png", await f.read())),
                 InputMediaPhoto(media="./docs/logo.png"),
                 InputMediaPhoto(
-                    media="https://raw.githubusercontent.com/nonebot/adapter-telegram/beta/docs/logo.png"
+                    media="https://raw.githubusercontent.com/nonebot/adapter-telegram/main/docs/logo.png"
                 ),
             ],
         )
