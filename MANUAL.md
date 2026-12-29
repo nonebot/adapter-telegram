@@ -129,6 +129,10 @@ nb run
 
 - 如何发图/回复/下载文件？  
   **看[示例](./example)**，示例里没有可以提 Issue。
+- 如何发送 GIF？
+  用 `File.animation(data)` 发送动图，也可以传入 `("demo.gif", data)` 指定文件名。[Telegram 会把 GIF 动图转成 MPEG-4](https://telegram.org/blog/gif-revolution)。如需发送原文件，用 `File.document(("demo.gif", data))` 并在 `bot.send` 中设置 `disable_content_type_detection=True`。参见 [GIF 示例](./example/photo.py)。
+- 如何发送 Emoji？
+  普通表情直接写进字符串。自定义表情用 `Entity.custom_emoji(text, custom_emoji_id)`，其中 `text` 是备用的普通表情。参见[发送示例](./example/sendxxx.py)和 [Telegram 的使用条件](https://core.telegram.org/bots/api#formatting-options)。
 - 点击按钮后如何用 `got` 继续提问？
   当 `CallbackQueryEvent` 带有 `message` 时，`got` 会在原聊天中发送提示，群聊里由点击按钮的用户在同一话题中回复。对于仅带 `inline_message_id` 的回调，Telegram 未提供聊天地址，可用 `bot.answer_callback_query(callback_query_id=event.id, text="...")` 回应点击。
 - 日志里有一堆 NetworkError 怎么办？  

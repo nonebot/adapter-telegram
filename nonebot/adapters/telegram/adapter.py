@@ -201,6 +201,8 @@ class Adapter(BaseAdapter):
             if not filename:
                 filename = f"upload{bytes_upload_count}"
                 bytes_upload_count += 1
+                if file.startswith((b"GIF87a", b"GIF89a")):
+                    filename += ".gif"
             files[filename] = (filename, file)
             return filename
 
