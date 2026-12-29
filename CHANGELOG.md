@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 适配 Telegram Bot API 10.5
+
+- 更新 Bot API 方法、数据模型和事件，支持富消息、动态照片、付费媒体、清单、组件及访客消息。轮询和 Webhook 可按机器人配置 `allowed_updates`。
+- 支持嵌套媒体上传和同名附件。发送消息时保留业务连接、私聊话题和频道私信话题。
+- **破坏性变更**：原生 API 方法改用关键字参数，`get_me()` 返回 `BotFullInfo`，`reply_to_message` 使用 Telegram 消息模型。Pydantic 最低版本提升至 2.7。详见[迁移说明](./MANUAL.md)。
+
 ## [0.1.0] - 2026-12-29
 
 首个正式版。以下变更相对于 `0.1.0b21`。
