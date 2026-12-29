@@ -108,6 +108,72 @@ async def test_check_tome(app: App, text, entity, reply, expected, to_me):
 
 
 @pytest.mark.asyncio
+async def test_callback_got_in_forum_topic(app: App):
+    import nonebot
+    from nonebot import on
+    from nonebot.params import ArgPlainText
+    from nonebot.drivers import Response
+    from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.event import MessageEvent, CallbackQueryEvent
+
+    chat = {"id": -100, "type": "supergroup"}
+    user = {"id": 42, "is_bot": False, "first_name": "Alice"}
+    topic = {"chat": chat, "date": 1, "is_topic_message": True, "message_thread_id": 7}
+    callback = CallbackQueryEvent.model_validate(
+        {
+            "id": "q",
+            "chat_instance": "instance",
+            "from": user,
+            "data": "name",
+            "message": {**topic, "message_id": 8},
+        }
+    )
+    prompts = []
+    answers = []
+
+    async def request(setup):
+        prompts.append(setup.json)
+        return Response(
+            200,
+            content=json.dumps(
+                {"ok": True, "result": {**topic, "message_id": 9}}
+            ).encode(),
+            request=setup,
+        )
+
+    adapter = Adapter(nonebot.get_driver())
+    adapter.request = request  # type: ignore[method-assign]
+    bot = Bot(adapter, "123", config=bot_config)
+    matcher = on("inline")
+
+    @matcher.got("name", prompt="Name?")
+    async def receive(name: str = ArgPlainText("name")):
+        answers.append(name)
+
+    async with app.test_matcher(matcher) as ctx:
+        ctx.receive_event(bot, callback)
+        ctx.should_rejected(matcher)
+        for uid, thread, text in [
+            (43, 7, "other user"),
+            (42, 8, "other topic"),
+            (42, 7, "Alice"),
+        ]:
+            reply = MessageEvent.parse_event(
+                {
+                    **topic,
+                    "message_id": 10,
+                    "from": {**user, "id": uid},
+                    "message_thread_id": thread,
+                    "text": text,
+                }
+            )
+            ctx.receive_event(bot, reply)
+
+    assert prompts == [{"chat_id": "-100", "message_thread_id": "7", "text": "Name?"}]
+    assert answers == ["Alice"]
+
+
+@pytest.mark.asyncio
 async def test_send_to(app: App):
     from nonebot.adapters.telegram.bot import Bot
     from nonebot.adapters.telegram.model import Chat, InputMediaAudio, InputMediaPhoto

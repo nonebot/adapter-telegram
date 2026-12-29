@@ -285,7 +285,7 @@ class Bot(BaseBot, API):
         protect_content: bool | None = None,
         **kwargs,
     ) -> Any:
-        if not isinstance(event, EventWithChat):
+        if not isinstance(event, EventWithChat) or event.chat is None:
             raise ApiNotAvailable
 
         kwargs.update(

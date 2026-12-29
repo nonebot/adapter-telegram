@@ -28,6 +28,7 @@ from .model import (
     GeneralForumTopicHidden,
     GeneralForumTopicUnhidden,
 )
+from .model import Message as TelegramMessage
 from .message import Message
 
 
@@ -712,7 +713,32 @@ class ChosenInlineResultEvent(InlineEvent, ChosenInlineResult):
 
 
 class CallbackQueryEvent(InlineEvent, CallbackQuery):
-    chat: Chat | None = Field(default=None)
+    @property
+    def chat(self) -> Chat | None:
+        return self.message.chat if self.message else None
+
+    @property
+    def message_thread_id(self) -> int | None:
+        if isinstance(self.message, TelegramMessage) and self.message.is_topic_message:
+            return self.message.message_thread_id
+        return None
+
+    @override
+    def get_user_id(self) -> str:
+        return str(self.from_.id)
+
+    @override
+    def get_session_id(self) -> str:
+        chat = self.chat
+        if chat is None:
+            return super().get_session_id()
+        if chat.type == "private":
+            return f"private_{chat.id}"
+        if chat.type == "channel":
+            return f"channel_{chat.id}"
+        if (thread_id := self.message_thread_id) is not None:
+            return f"group_{chat.id}_thread{thread_id}_{self.from_.id}"
+        return f"group_{chat.id}_{self.from_.id}"
 
     @override
     def get_event_name(self) -> str:
