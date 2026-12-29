@@ -58,6 +58,14 @@ class Bot(BaseBot, API):
                     del message[0]
                     process_first_segment(message)
 
+        segment = event.message[0]
+        if segment.type == "bot_command" and self.username:
+            command, _, username = str(segment).partition("@")
+            if username.lower() == self.username.lower():
+                event.message[0] = Entity.bot_command(command)
+                event._tome = True
+                return
+
         if (
             event.reply_to_message
             and (
@@ -69,7 +77,6 @@ class Bot(BaseBot, API):
             event._tome = True
             return
 
-        segment = event.message[0]
         if segment.type == "mention":
             if segment.data.get("text", "")[1:] == self.username:
                 del event.message[0]
