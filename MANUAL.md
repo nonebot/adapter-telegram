@@ -129,5 +129,7 @@ nb run
 
 - 如何发图/回复/下载文件？  
   **看[示例](./example)**，示例里没有可以提 Issue。
+- 点击按钮后如何用 `got` 继续提问？
+  当 `CallbackQueryEvent` 带有 `message` 时，`got` 会在原聊天中发送提示，群聊里由点击按钮的用户在同一话题中回复。对于仅带 `inline_message_id` 的回调，Telegram 未提供聊天地址，可用 `bot.answer_callback_query(callback_query_id=event.id, text="...")` 回应点击。
 - 日志里有一堆 NetworkError 怎么办？  
   请检查你的网络环境。
