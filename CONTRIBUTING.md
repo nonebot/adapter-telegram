@@ -71,7 +71,23 @@ nonemoji commit [-e EMOJI] [-m MESSAGE] [-- ...]
 
 本项目代码风格遵循 [PEP 8](https://www.python.org/dev/peps/pep-0008/) 与 [PEP 484](https://www.python.org/dev/peps/pep-0484/) 规范，请确保你的代码风格和项目已有的代码保持一致，变量命名清晰，有适当的注释。
 
-如果是适配 [Telegram Bot API](https://core.telegram.org/bots/api) 的更新，需遵守如下规范：commit 必须仅包含 `api.py` 和 `model.py` 的更改，并使用 :alien: 作为 commit message 的 intention，如 <https://github.com/nonebot/adapter-telegram/commit/b1a06fb2c3fb8a400013b77397aac4293747efba>。若还需要更改适配器内部逻辑以适配该更新，请在同一个 PR 的下一个 commit 包含该更改，并使用 :sparkles: 作为 commit message 的 intention。
+### 更新 Telegram Bot API
+
+`scripts/generate.py` 直接读取 [Telegram 官方文档](https://core.telegram.org/bots/api) 的 HTML，自动识别版本并生成 `api.py` 和 `model.py`。这两个文件随包发布，普通 PR 的检查使用仓库中的代码。
+
+```bash
+# 生成最新版接口和模型
+uv run scripts/generate.py
+
+# 仅检查与官方文档的差异
+uv run scripts/generate.py --check
+```
+
+GitHub Actions 每日运行一次 `Update Telegram Bot API`，也可以手动触发。生成结果有变化时，工作流会从 `automation/telegram-bot-api` 分支向 `main` 创建或更新 PR。
+
+请检查差异，特别是文档描述中的返回类型、枚举、文件参数和新增事件。手动更新时，单独用 `:alien:` 提交 `api.py` 和 `model.py`。事件解析、消息收发等手写逻辑另用 `:sparkles:` 提交。
+
+API 方法的签名供类型检查和编辑器补全使用。运行时由 NoneBot 分发到 `Bot.call_api`，待 Hook 执行完毕后再根据生成的返回类型解析结果。
 
 如果你要给 `api.py`、`method.py`、`event.py` 添加 docstring，请使用**简体中文**，并注意不要写无用注释。
 
