@@ -12,7 +12,17 @@ bot_config = BotConfig(token="1234567890:ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHI")
 
 
 @pytest.mark.asyncio
-async def test_get_updates_sets_driver_read_timeout(app: App):
+@pytest.mark.parametrize(
+    ("config", "expected_url"),
+    [
+        (bot_config, f"https://api.telegram.org/bot{bot_config.token}/getUpdates"),
+        (
+            BotConfig(token=bot_config.token, is_test=True),
+            f"https://api.telegram.org/bot{bot_config.token}/test/getUpdates",
+        ),
+    ],
+)
+async def test_get_updates_request(app: App, config: BotConfig, expected_url: str):
     import nonebot
     from nonebot.drivers import DEFAULT_TIMEOUT, Timeout, Response
     from nonebot.adapters.telegram.bot import Bot
@@ -32,13 +42,14 @@ async def test_get_updates_sets_driver_read_timeout(app: App):
     adapter.request = request  # type: ignore[method-assign]
     bot = Bot(
         adapter,
-        Bot.get_bot_id_by_token(bot_config.token),
-        config=bot_config,
+        Bot.get_bot_id_by_token(config.token),
+        config=config,
     )
 
     await bot.get_updates(timeout=30)
 
     assert captured_request is not None
+    assert str(captured_request.url) == expected_url
     timeout = captured_request.timeout
     assert isinstance(timeout, Timeout)
     assert timeout.read == 35.0

@@ -30,7 +30,9 @@ async def _(bot: Bot, event: MessageEvent):
                 data = await anyio.Path(file_path).read_bytes()
 
             else:
-                url = f"https://api.telegram.org/file/bot{bot.bot_config.token}/{file_path}"
+                config = bot.bot_config
+                test = "/test" if config.is_test else ""
+                url = f"{config.api_server}file/bot{config.token}{test}/{file_path}"
                 async with AsyncClient() as c:
                     data = (await c.get(url)).content
 

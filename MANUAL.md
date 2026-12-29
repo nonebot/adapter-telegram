@@ -60,6 +60,16 @@ telegram_proxy = "http://127.0.0.1:10809"
 > [!IMPORTANT]
 > 如果你的代理使用 socks 协议，你需要安装 httpx\[socks\]。
 
+### 使用 Telegram 测试环境
+
+默认连接生产环境。按照 [Telegram 官方指南](https://core.telegram.org/bots/features#creating-a-bot-in-the-test-environment) 在测试环境创建机器人后，填入测试机器人的 token，并为它设置 `is_test`：
+
+```dotenv
+telegram_bots = [{"token": "1234567890:ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHI", "is_test": true}]
+```
+
+测试环境的文件下载地址也需要在 token 后加上 `/test`，参见[下载示例](./example/download.py)。
+
 ### 使用 Long polling 获取事件（推荐）
 
 只要不在 `env` 文件中设置 `url`，默认使用 long polling 模式。
