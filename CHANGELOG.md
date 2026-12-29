@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-29
+
+首个正式版。以下变更相对于 `0.1.0b21`。
+
+### 升级说明
+
+- 最低 Python 版本提升至 3.11，测试覆盖 Python 3.11–3.15。运行环境需要 NoneBot 2.5+ 和 Pydantic 2。([#93](https://github.com/nonebot/adapter-telegram/pull/93))
+
+### 新功能
+
+- 为单个机器人配置 `is_test` 即可连接 Telegram 测试环境。([#86](https://github.com/nonebot/adapter-telegram/pull/86))
+- 带有原消息的按钮回调支持使用 `got` 继续会话，群聊中按用户和论坛话题匹配回复。([#95](https://github.com/nonebot/adapter-telegram/pull/95))
+
+### Bug 修复
+
+- 群聊中指向当前机器人的 `/command@username` 可按 `/command` 匹配，保留参数和原始消息。([#91](https://github.com/nonebot/adapter-telegram/pull/91))
+- 修复媒体和内联消息模型对 `Markdown`、`HTML` 解析模式的校验。([#94](https://github.com/nonebot/adapter-telegram/pull/94))
+- 为无文件名的 GIF 字节上传补充 `.gif` 扩展名，并新增 GIF 和自定义表情发送示例。([#96](https://github.com/nonebot/adapter-telegram/pull/96))
+
+### 开发工具
+
+- 使用 Pydantic 2 序列化请求参数。改用 uv 管理依赖、构建和发布，统一使用 Ruff 检查和格式化代码，保留 Pyright 类型检查。([#92](https://github.com/nonebot/adapter-telegram/pull/92)、[#94](https://github.com/nonebot/adapter-telegram/pull/94))
+
 ## [0.1.0-beta.16] - 2024-02-07
 
 🚨 这将是是后一个 pydantic 1.x 的版本，下一个版本将会升级到 pydantic 2.x
@@ -214,7 +237,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 适配 NoneBot2 2.0.0b1
 - 支持多个机器人同时在线
 
-[Unreleased]: https://github.com/nonebot/adapter-telegram/compare/v0.1.0b16...HEAD
+[Unreleased]: https://github.com/nonebot/adapter-telegram/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/nonebot/adapter-telegram/compare/v0.1.0b21...v0.1.0
 [0.1.0-beta.16]: https://github.com/nonebot/adapter-telegram/compare/v0.1.0b15...v0.1.0b16
 [0.1.0-beta.15]: https://github.com/nonebot/adapter-telegram/compare/v0.1.0b14...v0.1.0b15
 [0.1.0-beta.14]: https://github.com/nonebot/adapter-telegram/compare/v0.1.0b13...v0.1.0b14

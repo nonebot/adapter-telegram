@@ -1047,7 +1047,7 @@ wheels = [
 
 [[package]]
 name = "nonebot-adapter-telegram"
-version = "0.1.0b21"
+version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "anyio" },
