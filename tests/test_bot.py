@@ -11,6 +11,32 @@ from nonebot.adapters.telegram.config import BotConfig
 bot_config = BotConfig(token="1234567890:ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHI")
 
 
+async def test_api_result_after_nonebot_hooks(
+    app: App, monkeypatch: pytest.MonkeyPatch
+):
+    from nonebot.exception import MockApiException
+    from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.model import BotName
+
+    async def rename(bot, exception, api, data, result):
+        if api == "get_my_name" and result == {"name": "original"}:
+            raise MockApiException({"name": "replaced"})
+
+    monkeypatch.setattr(Bot, "_called_api_hook", {rename})
+    async with app.test_api() as ctx:
+        bot = Bot(ctx.create_adapter(base=Adapter), "123", config=bot_config)
+        ctx.should_call_api(
+            "get_my_name", {"language_code": "zh"}, {"name": "original"}
+        )
+        assert await bot.get_my_name(language_code="zh") == BotName(name="replaced")
+
+        ctx.should_call_api("get_my_name", {}, {"name": "direct"})
+        assert await bot.call_api("get_my_name") == BotName(name="direct")
+
+        ctx.should_call_api("future_method", {}, {"name": "raw"})
+        assert await bot.call_api("future_method") == {"name": "raw"}
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("config", "expected_url"),

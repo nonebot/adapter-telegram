@@ -1,6 +1,6 @@
 from uuid import uuid4
 from typing import Any, cast
-from functools import partial
+from functools import cache
 from typing_extensions import override
 
 from pydantic import TypeAdapter
@@ -9,7 +9,7 @@ from nonebot.message import handle_event
 from nonebot.adapters import Bot as BaseBot
 from nonebot.adapters import Adapter
 
-from .api import API
+from .api import API, RESULT_TYPES
 from .event import Event, MessageEvent, EventWithChat, GuestMessageEvent
 from .model import (
     InputTextMessageContent,
@@ -18,6 +18,11 @@ from .model import (
 from .config import BotConfig
 from .message import Text, Entity, Mention, Message, BotCommand, MessageSegment
 from .exception import ApiNotAvailable
+
+
+@cache
+def _result_adapter(api: str) -> TypeAdapter[object]:
+    return TypeAdapter(RESULT_TYPES[api])
 
 
 class Bot(BaseBot, API):
@@ -100,15 +105,9 @@ class Bot(BaseBot, API):
     @override
     async def call_api(self, api: str, **data: Any) -> Any:
         result = await super().call_api(api, **data)
-        method = getattr(API, api, None)
-        if method is None:
-            return result
-        return TypeAdapter(method.__annotations__["return"]).validate_python(result)
-
-    def __getattribute__(self, __name: str, /) -> Any:
-        if not __name.startswith("__") and hasattr(API, __name):
-            return partial(self.call_api, __name)
-        return object.__getattribute__(self, __name)
+        if api in RESULT_TYPES:
+            return _result_adapter(api).validate_python(result)
+        return result
 
     async def send_to(
         self,

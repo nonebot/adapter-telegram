@@ -196,7 +196,7 @@ class Dice(MessageSegment):
 
     def __init__(
         self,
-        emoji: Literal["🎲", "🎯", "🏀", "⚽", "🎳", "🎰"] = "🎲",
+        emoji: model.DiceEmoji = "🎲",
         *,
         value: int | None = None,
     ):
@@ -211,22 +211,7 @@ class Dice(MessageSegment):
 class ChatAction(MessageSegment):
     type = "chat_action"
 
-    def __init__(
-        self,
-        action: Literal[
-            "typing",
-            "upload_photo",
-            "record_video",
-            "upload_video",
-            "record_voice",
-            "upload_voice",
-            "upload_document",
-            "choose_sticker",
-            "find_location",
-            "record_video_note",
-            "upload_video_note",
-        ],
-    ):
+    def __init__(self, action: model.ChatActionType):
         self.action = action
 
 
