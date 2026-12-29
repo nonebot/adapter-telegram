@@ -48,15 +48,37 @@ async def test_get_updates_sets_driver_read_timeout(app: App):
 
 
 @pytest.mark.asyncio
-async def test_check_tome(app: App):
+@pytest.mark.parametrize(
+    ("text", "entity", "reply", "expected", "to_me"),
+    [
+        ("@test", "mention", False, "", True),
+        ("/auth", "bot_command", False, "/auth", False),
+        ("/auth@test  abc", "bot_command", False, "/auth  abc", True),
+        ("/auth@TeSt", "bot_command", False, "/auth", True),
+        ("/auth@other", "bot_command", False, "/auth@other", False),
+        ("/auth@test", "bot_command", True, "/auth", True),
+        ("/auth@other", "bot_command", True, "/auth@other", True),
+        ("/auth@test", None, False, "/auth@test", False),
+    ],
+)
+async def test_check_tome(app: App, text, entity, reply, expected, to_me):
     from nonebot.adapters.telegram.bot import Bot
 
     with (Path(__file__).parent / "updates.json").open("r", encoding="utf8") as f:
         test_updates = json.load(f)
     test_update = test_updates[0]
-    test_update["message"]["chat"]["type"] = "group"
-    test_update["message"]["text"] = "@test"
-    test_update["message"]["entities"] = [{"type": "mention", "offset": 0, "length": 5}]
+    message = test_update["message"]
+    message["chat"]["type"] = "group"
+    if reply:
+        message["reply_to_message"] = {
+            **message,
+            "from": {"id": 1234567890, "is_bot": True, "first_name": "Test"},
+        }
+    message["text"] = text
+    if entity:
+        message["entities"] = [
+            {"type": entity, "offset": 0, "length": len(text.split()[0])}
+        ]
     event = Event.parse_event(test_update)
     assert isinstance(event, GroupMessageEvent)
 
@@ -67,8 +89,12 @@ async def test_check_tome(app: App):
             config=bot_config,
         )
         bot.username = "test"
-        bot._check_tome(event)
-        assert event._tome
+        await bot.handle_event(event)
+        assert event.is_tome() is to_me
+        assert str(event.get_message()) == expected
+        assert str(event.original_message) == text
+        if entity == "bot_command":
+            assert event.get_message()[0].type == "bot_command"
 
 
 @pytest.mark.asyncio
