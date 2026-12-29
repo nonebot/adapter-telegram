@@ -5,17 +5,16 @@ import pytest
 from nonebug import App
 
 from nonebot.adapters.telegram import Event, Adapter
-from nonebot.adapters.telegram.config import BotConfig
 from nonebot.adapters.telegram.event import GroupMessageEvent
+from nonebot.adapters.telegram.config import BotConfig
 
 bot_config = BotConfig(token="1234567890:ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHI")
 
 
 @pytest.mark.asyncio
 async def test_get_updates_sets_driver_read_timeout(app: App):
-    from nonebot.drivers import DEFAULT_TIMEOUT, Timeout, Response
-
     import nonebot
+    from nonebot.drivers import DEFAULT_TIMEOUT, Timeout, Response
     from nonebot.adapters.telegram.bot import Bot
 
     captured_request = None
@@ -100,10 +99,9 @@ async def test_check_tome(app: App, text, entity, reply, expected, to_me):
 @pytest.mark.asyncio
 async def test_send_to(app: App):
     from nonebot.adapters.telegram.bot import Bot
-    from nonebot.adapters.telegram.model import Chat
-    from nonebot.adapters.telegram.message import File, Message
+    from nonebot.adapters.telegram.model import Chat, InputMediaAudio, InputMediaPhoto
     from nonebot.adapters.telegram.model import Message as ReturnMessage
-    from nonebot.adapters.telegram.model import InputMediaAudio, InputMediaPhoto
+    from nonebot.adapters.telegram.message import File, Message
 
     with (Path(__file__).parent / "updates.json").open("r", encoding="utf8") as f:
         test_updates = json.load(f)

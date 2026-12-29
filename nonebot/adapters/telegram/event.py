@@ -3,11 +3,10 @@ from typing import Literal
 from typing_extensions import Protocol, override, runtime_checkable
 
 from pydantic import Field
-from nonebot.utils import escape_tag
 
+from nonebot.utils import escape_tag
 from nonebot.adapters import Event as BaseEvent
 
-from .message import Message
 from .model import (
     Chat,
     Poll,
@@ -29,6 +28,7 @@ from .model import (
     GeneralForumTopicHidden,
     GeneralForumTopicUnhidden,
 )
+from .message import Message
 
 
 @runtime_checkable

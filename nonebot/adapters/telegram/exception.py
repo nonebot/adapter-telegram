@@ -1,8 +1,8 @@
-from nonebot.exception import AdapterException
 from nonebot.exception import ActionFailed as BaseActionFailed
 from nonebot.exception import NetworkError as BaseNetworkError
 from nonebot.exception import NoLogException as BaseNoLogException
 from nonebot.exception import ApiNotAvailable as BaseApiNotAvailable
+from nonebot.exception import AdapterException
 
 
 class TelegramAdapterException(AdapterException):

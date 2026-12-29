@@ -18,15 +18,20 @@ NoneBot Adapter Telegram 仍然是一个不够稳定的开发中项目，如果�
 
 ## Pull Request
 
-本项目使用 [pdm](https://pdm.fming.dev/) 管理项目依赖，由于 pre-commit 也经其管理，所以在此一并说明。
-
-下面的命令能在已安装 pdm 的情况下帮你快速配置开发环境。
+本项目使用 [uv](https://docs.astral.sh/uv/) 管理依赖和构建发行包，使用 Ruff 检查和格式化代码，使用 Pyright 检查类型。安装 uv 后，在仓库根目录运行：
 
 ```bash
-# 安装 python 依赖
-pdm sync
-# 安装 pre-commit git hook
-pdm run pre-commit install
+uv sync --locked
+uv run pre-commit install
+```
+
+提交前运行：
+
+```bash
+uv run ruff check
+uv run ruff format --check
+uv run pyright
+uv run pytest
 ```
 
 ### 使用 GitHub Codespaces（Dev Container）
