@@ -8,7 +8,7 @@ dependencies = [
     "anyio<5.0.0,>=4.2.0",
     "pydantic >=2.0.3,<3.0.0,!=2.5.0,!=2.5.1",
 ]
-requires-python = ">=3.10,<4.0"
+requires-python = ">=3.11,<4.0"
 readme = "README.md"
 license = { text = "MIT" }
 keywords = ["bot", "telegram"]
@@ -45,7 +45,7 @@ tests = [
 
 [tool.black]
 line-length = 88
-target-version = ["py39", "py310", "py311", "py312"]
+target-version = ["py311", "py312"]
 include = '\.pyi?$'
 extend-exclude = '''
 '''
@@ -61,7 +61,7 @@ extra_standard_library = ["typing_extensions"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py39"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = [
@@ -96,7 +96,7 @@ addopts = "--cov nonebot/adapters/telegram --cov-report term-missing"
 
 [tool.pyright]
 reportShadowedImports = false
-pythonVersion = "3.9"
+pythonVersion = "3.11"
 pythonPlatform = "All"
 typeCheckingMode = "basic"
 ignore = ["./example", "./tests"]

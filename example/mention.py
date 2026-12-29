@@ -2,15 +2,13 @@
 @某个用户的示例
 """
 
-from typing import Union
-
 from nonebot import on_command
 from nonebot.adapters.telegram import Bot
 from nonebot.adapters.telegram.message import Entity
 from nonebot.adapters.telegram.event import GroupMessageEvent, PrivateMessageEvent
 
 # ChannelPostEvent 没有 from 字段
-MessageEventHasUser = Union[PrivateMessageEvent, GroupMessageEvent]
+MessageEventHasUser = PrivateMessageEvent | GroupMessageEvent
 
 
 @on_command("mention").handle()
