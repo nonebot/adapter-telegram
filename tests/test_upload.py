@@ -1,0 +1,130 @@
+import json
+from pathlib import Path
+
+import pytest
+
+import nonebot
+from nonebot.drivers import Request, Response
+from nonebot.adapters.telegram import Bot, Adapter
+from nonebot.adapters.telegram.model import InputMediaVideo, InputRichMessage
+from nonebot.adapters.telegram.config import BotConfig
+
+
+@pytest.fixture
+def uploads(monkeypatch: pytest.MonkeyPatch):
+    requests: list[Request] = []
+
+    async def capture(request: Request):
+        requests.append(request)
+        return Response(200, content=b'{"ok":true,"result":true}', request=request)
+
+    adapter = Adapter(nonebot.get_driver())
+    monkeypatch.setattr(adapter, "request", capture)
+    bot = Bot(adapter, "123", config=BotConfig(token="123:test"))
+
+    async def send(api: str, **params) -> Request:
+        await adapter._call_api(bot, api, **params)
+        return requests[-1]
+
+    return send
+
+
+async def test_webhook_certificate(uploads):
+    request = await uploads(
+        "set_webhook",
+        url="https://example.org",
+        certificate=("public.pem", b"cert"),
+        drop_pending_updates=False,
+    )
+    assert request.json is None
+    assert request.data == {
+        "url": "https://example.org",
+        "drop_pending_updates": "false",
+    }
+    assert request.files == [("certificate", ("public.pem", b"cert", None))]
+
+
+async def test_direct_files_and_paths(uploads, tmp_path: Path):
+    path = tmp_path / "image.jpg"
+    path.write_bytes(b"image")
+    request = await uploads(
+        "send_video_note", chat_id=1, video_note=b"video", thumbnail=str(path)
+    )
+    assert request.data == {"chat_id": "1"}
+    files = dict(request.files)
+    assert files["video_note"][1] == b"video"
+    assert files["thumbnail"] == ("image.jpg", b"image", None)
+
+    request = await uploads("delete_sticker_from_set", sticker=str(path))
+    assert request.files is None
+    assert request.json == {"sticker": str(path)}
+
+
+async def test_reusable_media_with_duplicate_filenames(uploads, tmp_path: Path):
+    path = tmp_path / "caption.txt"
+    path.write_text("private")
+    video = InputMediaVideo(
+        media=("same.mp4", b"video"), thumbnail=b"image", caption=str(path)
+    )
+    photo = {"type": "photo", "media": ("same.mp4", b"other")}
+    for _ in range(2):
+        request = await uploads("send_media_group", chat_id=1, media=[video, photo])
+        first, second = json.loads(request.data["media"])
+        assert first["caption"] == str(path)
+        assert first["type"] == "video"
+        files = dict(request.files)
+        assert len(files) == 3
+        for ref, content in (
+            (first["media"], b"video"),
+            (first["thumbnail"], b"image"),
+            (second["media"], b"other"),
+        ):
+            assert ref.startswith("attach://")
+            assert files[ref.removeprefix("attach://")][1] == content
+    assert video.media == ("same.mp4", b"video")
+    assert video.thumbnail == b"image"
+    assert photo["media"] == ("same.mp4", b"other")
+
+
+async def test_remote_media_stays_json(uploads):
+    file_id = "A" * 300
+    url = "https://example.org/thumbnail.jpg"
+    video = InputMediaVideo(media=file_id, thumbnail=url)
+    request = await uploads("edit_message_media", media=video)
+    assert request.files is None
+    assert request.data is None
+    assert json.loads(request.json["media"]) == {
+        "type": "video",
+        "media": file_id,
+        "thumbnail": url,
+    }
+
+
+async def test_nested_rich_message(uploads):
+    rich_message = {
+        "blocks": [
+            {
+                "type": "expandable_blockquote",
+                "blocks": [
+                    {
+                        "type": "video",
+                        "video": {
+                            "type": "video",
+                            "media": "file-id",
+                            "cover": ("cover.jpg", b"\xff\xd8"),
+                        },
+                    }
+                ],
+            }
+        ]
+    }
+    request = await uploads(
+        "send_rich_message", rich_message=InputRichMessage.model_validate(rich_message)
+    )
+    blocks = json.loads(request.data["rich_message"])["blocks"]
+    video = blocks[0]["blocks"][0]["video"]
+    assert video["media"] == "file-id"
+    assert video["cover"].startswith("attach://")
+    assert request.files == [
+        (video["cover"].removeprefix("attach://"), ("cover.jpg", b"\xff\xd8", None))
+    ]
