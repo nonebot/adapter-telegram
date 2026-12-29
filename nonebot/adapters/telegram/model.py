@@ -1,5 +1,4 @@
-from __future__ import annotations
-
+# Telegram Bot API 10.5，由 scripts/generate.py 生成。
 from typing import Literal, Annotated
 from pathlib import Path
 from typing_extensions import TypeAliasType
@@ -8,6 +7,20 @@ from pydantic import Field, BaseModel, ConfigDict
 
 ParseMode = Literal["MarkdownV2", "Markdown", "HTML"]
 InputFile = bytes | Path | tuple[str, bytes]
+DiceEmoji = Literal["🎲", "🎯", "🏀", "⚽", "🎳", "🎰"]
+ChatActionType = Literal[
+    "typing",
+    "upload_photo",
+    "record_video",
+    "upload_video",
+    "record_voice",
+    "upload_voice",
+    "upload_document",
+    "choose_sticker",
+    "find_location",
+    "record_video_note",
+    "upload_video_note",
+]
 
 
 class User(BaseModel):
@@ -310,7 +323,7 @@ class Contact(BaseModel):
 
 
 class Dice(BaseModel):
-    emoji: Literal["🎲", "🎯", "🏀", "⚽", "🎳", "🎰"]
+    emoji: DiceEmoji
     value: int
 
 
@@ -461,60 +474,60 @@ class ExternalReplyInfo(BaseModel):
 
 class RichTextBold(BaseModel):
     type: Literal["bold"] = "bold"
-    text: RichText
+    text: "RichText"
 
 
 class RichTextItalic(BaseModel):
     type: Literal["italic"] = "italic"
-    text: RichText
+    text: "RichText"
 
 
 class RichTextUnderline(BaseModel):
     type: Literal["underline"] = "underline"
-    text: RichText
+    text: "RichText"
 
 
 class RichTextStrikethrough(BaseModel):
     type: Literal["strikethrough"] = "strikethrough"
-    text: RichText
+    text: "RichText"
 
 
 class RichTextSpoiler(BaseModel):
     type: Literal["spoiler"] = "spoiler"
-    text: RichText
+    text: "RichText"
 
 
 class RichTextDateTime(BaseModel):
     type: Literal["date_time"] = "date_time"
-    text: RichText
+    text: "RichText"
     unix_time: int
     date_time_format: str
 
 
 class RichTextTextMention(BaseModel):
     type: Literal["text_mention"] = "text_mention"
-    text: RichText
+    text: "RichText"
     user: User
 
 
 class RichTextSubscript(BaseModel):
     type: Literal["subscript"] = "subscript"
-    text: RichText
+    text: "RichText"
 
 
 class RichTextSuperscript(BaseModel):
     type: Literal["superscript"] = "superscript"
-    text: RichText
+    text: "RichText"
 
 
 class RichTextMarked(BaseModel):
     type: Literal["marked"] = "marked"
-    text: RichText
+    text: "RichText"
 
 
 class RichTextCode(BaseModel):
     type: Literal["code"] = "code"
-    text: RichText
+    text: "RichText"
 
 
 class RichTextCustomEmoji(BaseModel):
@@ -530,55 +543,55 @@ class RichTextMathematicalExpression(BaseModel):
 
 class RichTextUrl(BaseModel):
     type: Literal["url"] = "url"
-    text: RichText
+    text: "RichText"
     url: str
 
 
 class RichTextEmailAddress(BaseModel):
     type: Literal["email_address"] = "email_address"
-    text: RichText
+    text: "RichText"
     email_address: str
 
 
 class RichTextPhoneNumber(BaseModel):
     type: Literal["phone_number"] = "phone_number"
-    text: RichText
+    text: "RichText"
     phone_number: str
 
 
 class RichTextBankCardNumber(BaseModel):
     type: Literal["bank_card_number"] = "bank_card_number"
-    text: RichText
+    text: "RichText"
     bank_card_number: str
 
 
 class RichTextTonAddress(BaseModel):
     type: Literal["ton_address"] = "ton_address"
-    text: RichText
+    text: "RichText"
     address: str
 
 
 class RichTextMention(BaseModel):
     type: Literal["mention"] = "mention"
-    text: RichText
+    text: "RichText"
     username: str
 
 
 class RichTextHashtag(BaseModel):
     type: Literal["hashtag"] = "hashtag"
-    text: RichText
+    text: "RichText"
     hashtag: str
 
 
 class RichTextCashtag(BaseModel):
     type: Literal["cashtag"] = "cashtag"
-    text: RichText
+    text: "RichText"
     cashtag: str
 
 
 class RichTextBotCommand(BaseModel):
     type: Literal["bot_command"] = "bot_command"
-    text: RichText
+    text: "RichText"
     bot_command: str
 
 
@@ -610,7 +623,7 @@ class DisabledButton(BaseModel):
 
 
 class RichMessageButton(BaseModel):
-    text: RichText
+    text: "RichText"
     style: Literal["danger", "success", "primary", "link"] | None = None
     url: str | None = None
     callback_data: str | None = None
@@ -635,19 +648,19 @@ class RichTextAnchor(BaseModel):
 
 class RichTextAnchorLink(BaseModel):
     type: Literal["anchor_link"] = "anchor_link"
-    text: RichText
+    text: "RichText"
     anchor_name: str
 
 
 class RichTextReference(BaseModel):
     type: Literal["reference"] = "reference"
-    text: RichText
+    text: "RichText"
     name: str
 
 
 class RichTextReferenceLink(BaseModel):
     type: Literal["reference_link"] = "reference_link"
-    text: RichText
+    text: "RichText"
     reference_name: str
 
 
@@ -742,7 +755,7 @@ class RichBlockAnchor(BaseModel):
 
 class RichBlockListItem(BaseModel):
     label: str
-    blocks: list[RichBlock]
+    blocks: "list[RichBlock]"
     has_checkbox: Literal[True] | None = None
     is_checked: Literal[True] | None = None
     value: int | None = None
@@ -756,13 +769,13 @@ class RichBlockList(BaseModel):
 
 class RichBlockBlockQuotation(BaseModel):
     type: Literal["blockquote"] = "blockquote"
-    blocks: list[RichBlock]
+    blocks: "list[RichBlock]"
     credit: RichText | None = None
 
 
 class RichBlockExpandableBlockQuotation(BaseModel):
     type: Literal["expandable_blockquote"] = "expandable_blockquote"
-    blocks: list[RichBlock]
+    blocks: "list[RichBlock]"
     credit: RichText | None = None
 
 
@@ -779,13 +792,13 @@ class RichBlockCaption(BaseModel):
 
 class RichBlockCollage(BaseModel):
     type: Literal["collage"] = "collage"
-    blocks: list[RichBlock]
+    blocks: "list[RichBlock]"
     caption: RichBlockCaption | None = None
 
 
 class RichBlockSlideshow(BaseModel):
     type: Literal["slideshow"] = "slideshow"
-    blocks: list[RichBlock]
+    blocks: "list[RichBlock]"
     caption: RichBlockCaption | None = None
 
 
@@ -810,7 +823,7 @@ class RichBlockTable(BaseModel):
 class RichBlockDetails(BaseModel):
     type: Literal["details"] = "details"
     summary: RichText
-    blocks: list[RichBlock]
+    blocks: "list[RichBlock]"
     is_open: Literal[True] | None = None
 
 
@@ -1045,9 +1058,8 @@ class UniqueGiftBackdrop(BaseModel):
 
 
 class UniqueGiftColors(BaseModel):
-    # Pydantic 2.7–2.9 默认保留整个 model_ 前缀，Telegram 使用这个前缀表示礼物模型。
+    # Pydantic 2.7–2.9 默认保留整个 model_ 前缀。
     model_config = ConfigDict(protected_namespaces=("model_validate", "model_dump"))
-
     model_custom_emoji_id: str
     symbol_custom_emoji_id: str
     light_theme_main_color: int
@@ -1209,13 +1221,13 @@ class ChatBackground(BaseModel):
 
 
 class ChecklistTasksDone(BaseModel):
-    checklist_message: Message | None = None
+    checklist_message: "Message | None" = None
     marked_as_done_task_ids: list[int] | None = None
     marked_as_not_done_task_ids: list[int] | None = None
 
 
 class ChecklistTasksAdded(BaseModel):
-    checklist_message: Message | None = None
+    checklist_message: "Message | None" = None
     tasks: list[ChecklistTask]
 
 
@@ -1276,7 +1288,7 @@ class GiveawayCreated(BaseModel):
 class GiveawayCompleted(BaseModel):
     winner_count: int
     unclaimed_prize_count: int | None = None
-    giveaway_message: Message | None = None
+    giveaway_message: "Message | None" = None
     is_star_giveaway: Literal[True] | None = None
 
 
@@ -1293,32 +1305,32 @@ class PaidMessagesWaived(BaseModel):
 
 
 class PollOptionAdded(BaseModel):
-    poll_message: MaybeInaccessibleMessage | None = None
+    poll_message: "MaybeInaccessibleMessage | None" = None
     option_persistent_id: str
     option_text: str
     option_text_entities: list[MessageEntity] | None = None
 
 
 class PollOptionDeleted(BaseModel):
-    poll_message: MaybeInaccessibleMessage | None = None
+    poll_message: "MaybeInaccessibleMessage | None" = None
     option_persistent_id: str
     option_text: str
     option_text_entities: list[MessageEntity] | None = None
 
 
 class SuggestedPostApproved(BaseModel):
-    suggested_post_message: Message | None = None
+    suggested_post_message: "Message | None" = None
     price: SuggestedPostPrice | None = None
     send_date: int
 
 
 class SuggestedPostApprovalFailed(BaseModel):
-    suggested_post_message: Message | None = None
+    suggested_post_message: "Message | None" = None
     price: SuggestedPostPrice
 
 
 class SuggestedPostDeclined(BaseModel):
-    suggested_post_message: Message | None = None
+    suggested_post_message: "Message | None" = None
     comment: str | None = None
 
 
@@ -1328,14 +1340,14 @@ class StarAmount(BaseModel):
 
 
 class SuggestedPostPaid(BaseModel):
-    suggested_post_message: Message | None = None
+    suggested_post_message: "Message | None" = None
     currency: Literal["XTR", "TON"]
     amount: int | None = None
     star_amount: StarAmount | None = None
 
 
 class SuggestedPostRefunded(BaseModel):
-    suggested_post_message: Message | None = None
+    suggested_post_message: "Message | None" = None
     reason: Literal["post_deleted", "payment_refunded"]
 
 
@@ -1411,7 +1423,7 @@ class Message(BaseModel):
     forward_origin: MessageOrigin | None = None
     is_topic_message: Literal[True] | None = None
     is_automatic_forward: Literal[True] | None = None
-    reply_to_message: Message | None = None
+    reply_to_message: "Message | None" = None
     external_reply: ExternalReplyInfo | None = None
     quote: TextQuote | None = None
     reply_to_story: Story | None = None
@@ -1469,7 +1481,7 @@ class Message(BaseModel):
     message_auto_delete_timer_changed: MessageAutoDeleteTimerChanged | None = None
     migrate_to_chat_id: int | None = None
     migrate_from_chat_id: int | None = None
-    pinned_message: MaybeInaccessibleMessage | None = None
+    pinned_message: "MaybeInaccessibleMessage | None" = None
     invoice: Invoice | None = None
     successful_payment: SuccessfulPayment | None = None
     refunded_payment: RefundedPayment | None = None
@@ -2771,7 +2783,7 @@ class InputRichBlockAnchor(BaseModel):
 
 
 class InputRichBlockListItem(BaseModel):
-    blocks: list[InputRichBlock]
+    blocks: "list[InputRichBlock]"
     has_checkbox: Literal[True] | None = None
     is_checked: Literal[True] | None = None
     value: int | None = None
@@ -2785,13 +2797,13 @@ class InputRichBlockList(BaseModel):
 
 class InputRichBlockBlockQuotation(BaseModel):
     type: Literal["blockquote"] = "blockquote"
-    blocks: list[InputRichBlock]
+    blocks: "list[InputRichBlock]"
     credit: RichText | None = None
 
 
 class InputRichBlockExpandableBlockQuotation(BaseModel):
     type: Literal["expandable_blockquote"] = "expandable_blockquote"
-    blocks: list[InputRichBlock]
+    blocks: "list[InputRichBlock]"
     credit: RichText | None = None
 
 
@@ -2803,13 +2815,13 @@ class InputRichBlockPullQuotation(BaseModel):
 
 class InputRichBlockCollage(BaseModel):
     type: Literal["collage"] = "collage"
-    blocks: list[InputRichBlock]
+    blocks: "list[InputRichBlock]"
     caption: RichBlockCaption | None = None
 
 
 class InputRichBlockSlideshow(BaseModel):
     type: Literal["slideshow"] = "slideshow"
-    blocks: list[InputRichBlock]
+    blocks: "list[InputRichBlock]"
     caption: RichBlockCaption | None = None
 
 
@@ -2825,7 +2837,7 @@ class InputRichBlockTable(BaseModel):
 class InputRichBlockDetails(BaseModel):
     type: Literal["details"] = "details"
     summary: RichText
-    blocks: list[InputRichBlock]
+    blocks: "list[InputRichBlock]"
     is_open: Literal[True] | None = None
 
 
