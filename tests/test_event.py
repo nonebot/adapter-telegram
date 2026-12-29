@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from nonebot.adapters.telegram import Event, event
+from nonebot.adapters.telegram import Event, event, model
+from nonebot.adapters.telegram.event import ChatTarget, GuestTarget
 
 USER = {"id": 42, "is_bot": False, "first_name": "Alice"}
 CHAT = {"id": 42, "type": "private"}
@@ -19,6 +20,20 @@ MEMBERSHIP = {
     "old_chat_member": {"status": "left", "user": USER},
     "new_chat_member": {"status": "member", "user": USER},
 }
+
+
+def test_from_update_preserves_the_validated_payload():
+    update = model.Update.model_validate(
+        {"update_id": 1, "message": {**MESSAGE, "text": "before"}}
+    )
+    parsed = Event.from_update(update)
+    assert isinstance(parsed, event.PrivateMessageEvent)
+    assert parsed.telegram_model is update
+    assert parsed.get_user_id() == "42"
+    assert parsed.get_target() == ChatTarget(42)
+    parsed.message.clear()
+    assert parsed.original_message.extract_plain_text() == "before"
+    assert update.message.text == "before"
 
 
 def test_legacy_updates():
@@ -37,6 +52,11 @@ def test_legacy_updates():
         parsed = Event.parse_event(updates[index])
         assert isinstance(parsed, expected)
         assert updates[index] == original
+    forwarded = Event.parse_event(updates[1])
+    assert forwarded.model_extra == {
+        "forward_from": updates[1]["message"]["forward_from"],
+        "forward_date": updates[1]["message"]["forward_date"],
+    }
     reply = Event.parse_event(updates[3]).telegram_model.message
     assert (
         reply.reply_to_message.text == updates[3]["message"]["reply_to_message"]["text"]
@@ -238,27 +258,53 @@ def test_inline_queries(key, extra, session):
     assert parsed.get_user_id() == "42"
     assert parsed.get_session_id() == session
     assert parsed.get_plaintext() == "go"
+    assert parsed.get_target() == (ChatTarget(-7) if "chat" in extra else None)
+
+
+def test_inaccessible_callback_uses_chat_and_clicking_user():
+    parsed = Event.parse_event(
+        {
+            "update_id": 1,
+            "callback_query": {
+                **QUERY,
+                "message": {"chat": GROUP, "date": 0, "message_id": 7},
+            },
+        }
+    )
+    assert parsed.get_target() == ChatTarget(-7)
+    assert parsed.get_session_id() == "group_-7_42"
 
 
 @pytest.mark.parametrize(
-    ("context", "session"),
+    ("context", "session", "target"),
     [
-        ({"is_topic_message": True, "message_thread_id": 9}, "private_42_thread9"),
+        (
+            {"is_topic_message": True, "message_thread_id": 9},
+            "private_42_thread9",
+            ChatTarget(42, message_thread_id=9),
+        ),
         (
             {"chat": GROUP, "is_topic_message": True, "message_thread_id": 9},
             "group_-7_thread9_42",
+            ChatTarget(-7, message_thread_id=9),
         ),
-        ({"chat": GROUP, "message_thread_id": 9}, "group_-7_42"),
+        ({"chat": GROUP, "message_thread_id": 9}, "group_-7_42", ChatTarget(-7)),
+        (
+            {"business_connection_id": "ac", "message_thread_id": 9},
+            "business_ac_private_42_thread9",
+            ChatTarget(42, message_thread_id=9, business_connection_id="ac"),
+        ),
         (
             {
                 "chat": {**GROUP, "is_direct_messages": True},
                 "direct_messages_topic": {"topic_id": 3, "user": USER},
             },
             "group_-7_direct3_42",
+            ChatTarget(-7, direct_messages_topic_id=3),
         ),
     ],
 )
-def test_topic_session(context, session):
+def test_topic_session(context, session, target):
     payload = {**MESSAGE, **context, "text": "Hi"}
     received = Event.parse_event({"update_id": 1, "message": payload})
     edited = Event.parse_event(
@@ -269,6 +315,7 @@ def test_topic_session(context, session):
     )
     for parsed in (received, edited, callback):
         assert parsed.get_session_id() == session
+        assert parsed.get_target() == target
         assert parsed.message_thread_id == context.get("message_thread_id")
     assert received.direct_messages_topic == callback.direct_messages_topic
 
@@ -316,6 +363,8 @@ def test_message_context(key, extra, expected, session):
     assert isinstance(parsed, expected)
     assert parsed.get_plaintext() == "hello"
     assert parsed.get_session_id() == session
+    if key == "guest_message":
+        assert parsed.get_target() == GuestTarget("q")
 
 
 @pytest.mark.parametrize(
@@ -339,6 +388,7 @@ def test_message_context(key, extra, expected, session):
 def test_service_message(field, value, name):
     parsed = Event.parse_event({"update_id": 1, "message": {**MESSAGE, field: value}})
     assert isinstance(parsed, event.ServiceMessageEvent)
+    assert parsed.get_target() == ChatTarget(42)
     assert parsed.get_event_name() == name
     assert parsed.get_user_id() == "42"
     assert getattr(parsed, field).model_dump(exclude_none=True) == value

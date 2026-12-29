@@ -135,6 +135,67 @@ async def test_check_tome(app: App, text, entity, reply, expected, to_me):
             assert event.get_message()[0].type == "bot_command"
 
 
+async def test_update_delivery(app: App, monkeypatch: pytest.MonkeyPatch):
+    import asyncio
+
+    import nonebot
+    from nonebot.drivers import Request
+    from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.model import Update, BotFullInfo
+
+    adapter = Adapter(nonebot.get_driver())
+    bot = Bot(adapter, "123", config=bot_config)
+    raw = {
+        "update_id": 17,
+        "message": {
+            "message_id": 1,
+            "date": 1,
+            "chat": {"type": "private", "id": 42},
+            "text": "hello",
+        },
+    }
+    update = Update.model_validate(raw)
+    offsets = []
+    events = []
+
+    async def call_api(api, **params):
+        if api == "get_me":
+            return BotFullInfo.model_construct(username="test")
+        if api == "get_updates":
+            offsets.append(params["offset"])
+            if len(offsets) == 1:
+                return [update]
+            raise asyncio.CancelledError
+        return True
+
+    async def receive(event):
+        events.append(event)
+
+    monkeypatch.setattr(bot, "call_api", call_api)
+    monkeypatch.setattr(bot, "handle_event", receive)
+    try:
+        with pytest.raises(asyncio.CancelledError):
+            await adapter.poll(bot)
+        await asyncio.gather(*adapter.tasks)
+        assert offsets == [None, 18]
+        assert events[0].telegram_model is update
+
+        request = Request(
+            "POST",
+            "https://example.org/telegram",
+            headers={"X-Telegram-Bot-Api-Secret-Token": bot.secret_token},
+            content=json.dumps(raw).encode(),
+        )
+        assert (await adapter.handle_http(request)).status_code == 204
+        await asyncio.gather(*adapter.tasks)
+        polled, webhook = events
+        assert webhook.get_plaintext() == polled.get_plaintext() == "hello"
+        assert webhook.get_target() == polled.get_target()
+        assert webhook.telegram_model == update
+    finally:
+        adapter.bot_disconnect(bot)
+
+
 async def test_guest_message_uses_query_instead_of_chat(app: App):
     import nonebot
     from nonebot.drivers import Response

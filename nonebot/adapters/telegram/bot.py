@@ -10,7 +10,7 @@ from nonebot.adapters import Bot as BaseBot
 from nonebot.adapters import Adapter
 
 from .api import API, RESULT_TYPES
-from .event import Event, MessageEvent, EventWithChat, GuestMessageEvent
+from .event import Event, ChatTarget, GuestTarget, MessageEvent
 from .model import (
     InputTextMessageContent,
     InlineQueryResultArticle,
@@ -140,9 +140,8 @@ class Bot(BaseBot, API):
         protect_content: bool | None = None,
         **kwargs,
     ) -> Any:
-        if isinstance(event, GuestMessageEvent):
-            if not event.guest_query_id:
-                raise ApiNotAvailable
+        target = event.get_target()
+        if isinstance(target, GuestTarget):
             segments = Message(message)
             if not all(isinstance(segment, Entity) for segment in segments):
                 raise ApiNotAvailable
@@ -160,21 +159,22 @@ class Bot(BaseBot, API):
                 ),
             )
             return await self.answer_guest_query(
-                guest_query_id=event.guest_query_id, result=result
+                guest_query_id=target.guest_query_id, result=result
             )
 
-        if not isinstance(event, EventWithChat) or event.chat is None:
+        if not isinstance(target, ChatTarget):
             raise ApiNotAvailable
-        if connection := getattr(event, "business_connection_id", None):
-            kwargs.setdefault("business_connection_id", connection)
-        if topic := getattr(event, "direct_messages_topic", None):
-            kwargs.setdefault("direct_messages_topic_id", topic.topic_id)
-        elif event.chat.type == "private" or getattr(event, "is_topic_message", False):
-            if (thread := getattr(event, "message_thread_id", None)) is not None:
-                kwargs.setdefault("message_thread_id", thread)
+        if target.business_connection_id is not None:
+            kwargs.setdefault("business_connection_id", target.business_connection_id)
+        if target.direct_messages_topic_id is not None:
+            kwargs.setdefault(
+                "direct_messages_topic_id", target.direct_messages_topic_id
+            )
+        if target.message_thread_id is not None:
+            kwargs.setdefault("message_thread_id", target.message_thread_id)
 
         return await self.send_to(
-            event.chat.id,
+            target.chat_id,
             message,
             disable_notification=disable_notification,
             protect_content=protect_content,

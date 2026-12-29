@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 事件系统
+
+- 新增 `Event.from_update()`，轮询直接复用已解析的 `Update`，首批更新立即分发。
+- 新增 `event.get_target()`，返回 `ChatTarget`、`GuestTarget` 或 `None`。消息、服务通知和按钮回调共用聊天及话题路由规则。
+- 事件按消息、通知、请求和 Inline 拆分模块，原有事件类仍从 `nonebot.adapters.telegram.event` 导入。
+
 ### API 自动生成
 
 - 直接从 Telegram 官方文档生成模型、方法签名、官方文档链接和返回类型。每日检查上游变更，发现差异后自动提交更新 PR。
