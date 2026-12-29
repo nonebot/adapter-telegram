@@ -1,6 +1,6 @@
+from typing import Any, Literal, TypeVar
 from collections.abc import Iterable
 from typing_extensions import override
-from typing import Any, Literal, TypeVar
 
 from nonebot.adapters import Message as BaseMessage
 from nonebot.adapters import MessageSegment as BaseMessageSegment

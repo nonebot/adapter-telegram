@@ -8,10 +8,9 @@ on:
     paths:
       - "nonebot/**"
       - "tests/**"
-      - ".github/actions/setup-python/**"
       - ".github/workflows/pyright.yml"
       - "pyproject.toml"
-      - "pdm.lock"
+      - "uv.lock"
 
 jobs:
   pyright:
@@ -24,15 +23,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Python environment
-        uses: ./.github/actions/setup-python
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
-          no-root: true
-
-      - name: Install dependencies
-        run: |
-          pdm install
-          echo "$PWD/.venv/bin" >> $GITHUB_PATH
+          python-version: "3.11"
 
       - name: Run Pyright
-        uses: jakebailey/pyright-action@v2
+        run: uv run --locked pyright

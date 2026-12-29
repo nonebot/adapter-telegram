@@ -1,11 +1,12 @@
 import json
-import asyncio
 from typing import Any, cast
+import asyncio
 from collections.abc import Iterable
 from typing_extensions import override
 
 import anyio
 from pydantic_core import to_json
+
 from nonebot.utils import UNSET, escape_tag, logger_wrapper
 from nonebot.drivers import (
     URL,
@@ -16,13 +17,12 @@ from nonebot.drivers import (
     Response,
     HTTPServerSetup,
 )
-
 from nonebot.adapters import Adapter as BaseAdapter
 
 from .bot import Bot
 from .event import Event
-from .config import AdapterConfig
 from .model import InputFile, InputMedia
+from .config import AdapterConfig
 from .exception import ActionFailed, NetworkError, ApiNotAvailable
 
 

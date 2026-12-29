@@ -10,13 +10,13 @@ dependencies = [
 ]
 requires-python = ">=3.11,<4.0"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 keywords = ["bot", "telegram"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Framework :: Robot Framework",
     "Framework :: Robot Framework :: Library",
-    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
 ]
@@ -27,37 +27,28 @@ repository = "https://github.com/nonebot/adapter-telegram"
 documentation = "https://github.com/nonebot/adapter-telegram/blob/beta/MANUAL.md"
 changelog = "https://github.com/nonebot/adapter-telegram/blob/beta/CHANGELOG.md"
 
-[tool.pdm.dev-dependencies]
-nonebot = [
-    "nonebot2 @ git+https://github.com/nonebot/nonebot2.git",
+[dependency-groups]
+dev = [
+    { include-group = "tests" },
+    "nonemoji",
+    "pre-commit",
+    "pyright",
+    "ruff",
+]
+tests = [
     "httpx<1.0.0,>=0.23.0",
     "fastapi<1.0.0,>=0.89.0",
     "uvicorn[standard]>=0.20.0,<1.0.0",
     "aiohttp>=3.9.3",
-]
-pre-commit = ["ruff", "isort", "black", "nonemoji", "pre-commit"]
-tests = [
     "nonebug>=0.3.1",
+    "pytest",
     "pytest-asyncio>=0.20.3",
     "pytest-cov>=4.0.0",
     "pytest-xdist>=3.2.0",
 ]
 
-[tool.black]
-line-length = 88
-target-version = ["py311", "py312"]
-include = '\.pyi?$'
-extend-exclude = '''
-'''
-
-[tool.isort]
-profile = "black"
-line_length = 88
-length_sort = true
-skip_gitignore = true
-force_sort_within_sections = true
-src_paths = ["nonebot", "tests"]
-extra_standard_library = ["typing_extensions"]
+[tool.uv.sources]
+nonebot2 = { git = "https://github.com/nonebot/nonebot2.git" }
 
 [tool.ruff]
 line-length = 88
@@ -66,6 +57,7 @@ target-version = "py311"
 [tool.ruff.lint]
 select = [
     "F",     # Pyflakes
+    "I",     # isort
     "W",     # pycodestyle warnings
     "E",     # pycodestyle errors
     "UP",    # pyupgrade
@@ -86,6 +78,12 @@ ignore = [
     "RUF003", # ambiguous-unicode-character-comment
 ]
 
+[tool.ruff.lint.isort]
+length-sort = true
+force-sort-within-sections = true
+extra-standard-library = ["typing_extensions"]
+known-first-party = ["nonebot"]
+
 [tool.ruff.lint.flake8-pytest-style]
 fixture-parentheses = false
 mark-parentheses = false
@@ -95,15 +93,15 @@ asyncio_mode = "auto"
 addopts = "--cov nonebot/adapters/telegram --cov-report term-missing"
 
 [tool.pyright]
-reportShadowedImports = false
 pythonVersion = "3.11"
 pythonPlatform = "All"
 typeCheckingMode = "basic"
 ignore = ["./example", "./tests"]
 
-[tool.pdm.build]
-includes = ["nonebot"]
+[tool.uv.build-backend]
+module-name = "nonebot.adapters.telegram"
+module-root = ""
 
 [build-system]
-requires = ["pdm-backend"]
-build-backend = "pdm.backend"
+requires = ["uv_build>=0.13.9,<0.14"]
+build-backend = "uv_build"

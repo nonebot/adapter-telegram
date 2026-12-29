@@ -5,8 +5,8 @@ from httpx import AsyncClient
 
 from nonebot import on_command
 from nonebot.adapters.telegram import Bot
-from nonebot.adapters.telegram.message import File
 from nonebot.adapters.telegram.event import MessageEvent
+from nonebot.adapters.telegram.message import File
 
 DATA_PATH = Path.cwd() / "download"
 if not DATA_PATH.exists():
@@ -25,7 +25,7 @@ async def _(bot: Bot, event: MessageEvent):
             if not file_path:
                 return
 
-            if Path(file_path).exists():
+            if await anyio.Path(file_path).exists():
                 # 本地搭建的 Telegram Bot API 会传给你本地的文件路径
                 data = await anyio.Path(file_path).read_bytes()
 

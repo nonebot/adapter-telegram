@@ -1,20 +1,16 @@
-import inspect
 from uuid import uuid4
 from typing import Any, cast
+import inspect
 from functools import partial
 from typing_extensions import override
 
 from pydantic import TypeAdapter
-from nonebot.message import handle_event
 
-from nonebot.adapters import Adapter
+from nonebot.message import handle_event
 from nonebot.adapters import Bot as BaseBot
+from nonebot.adapters import Adapter
 
 from .api import API
-from .config import BotConfig
-from .exception import ApiNotAvailable
-from .model import InputMedia, ReplyParameters
-from .message import File, Entity, Message, UnCombinFile, MessageSegment
 from .event import (
     Event,
     MessageEvent,
@@ -22,6 +18,10 @@ from .event import (
     GroupMessageEvent,
     PrivateMessageEvent,
 )
+from .model import InputMedia, ReplyParameters
+from .config import BotConfig
+from .message import File, Entity, Message, UnCombinFile, MessageSegment
+from .exception import ApiNotAvailable
 
 
 class Bot(BaseBot, API):
