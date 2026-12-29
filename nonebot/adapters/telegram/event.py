@@ -27,7 +27,11 @@ class Event(BaseEvent):
         update = model.Update.model_validate(obj)
         for key, payload in obj.items():
             if key in _UPDATE_EVENTS and payload is not None:
-                event = _UPDATE_EVENTS[key].parse_event(payload)
+                event_type = _UPDATE_EVENTS[key]
+                if issubclass(event_type, _MessageEvent):
+                    event = event_type.parse_event(payload, source=getattr(update, key))
+                else:
+                    event = event_type.parse_event(payload)
                 event.telegram_model = update
                 return event
         raise ValueError("Update has no supported event")
@@ -105,7 +109,7 @@ class _MessageEvent(Event, model.Message):
     original_message: Message
 
     @classmethod
-    def parse_event(cls, obj: dict) -> Event:
+    def parse_event(cls, obj: dict, *, source: model.Message | None = None) -> Event:
         for key, value in obj.items():
             if key in _SERVICE_EVENTS and value is not None:
                 return _SERVICE_EVENTS[key].model_validate(obj)
@@ -117,9 +121,11 @@ class _MessageEvent(Event, model.Message):
             if chat_type == "group" and obj.get("is_topic_message"):
                 chat_type = "forum_topic"
             cls = _MESSAGE_EVENTS[chat_type][cls is EditedMessageEvent]
-        message = Message.model_validate(obj)
+        original = (
+            Message.from_telegram(source) if source else Message.model_validate(obj)
+        )
         return cls.model_validate(
-            {**obj, "message": message, "original_message": message.copy()}
+            {**obj, "message": original.copy(), "original_message": original}
         )
 
     @override
@@ -223,9 +229,7 @@ class PinnedMessageEvent(ServiceMessageEvent):
     @override
     def get_message(self) -> Message:
         if isinstance(self.pinned_message, model.Message) and self.pinned_message.date:
-            return Message.model_validate(
-                self.pinned_message.model_dump(by_alias=True, exclude_none=True)
-            )
+            return Message.from_telegram(self.pinned_message)
         return super().get_message()
 
 

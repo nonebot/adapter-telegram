@@ -12,13 +12,11 @@ from nonebot.adapters import Adapter
 from .api import API
 from .event import Event, MessageEvent, EventWithChat, GuestMessageEvent
 from .model import (
-    InputMedia,
-    ReplyParameters,
     InputTextMessageContent,
     InlineQueryResultArticle,
 )
 from .config import BotConfig
-from .message import File, Entity, Message, UnCombinFile, MessageSegment
+from .message import Text, Entity, Mention, Message, BotCommand, MessageSegment
 from .exception import ApiNotAvailable
 
 
@@ -50,10 +48,10 @@ class Bot(BaseBot, API):
     def _check_tome(self, event: MessageEvent):
         def process_first_segment(message: Message):
             if not message:
-                message.append(Entity.text(""))
-            elif message[0].is_text():
-                message[0].data["text"] = message[0].data["text"].lstrip()
-                if not str(message[0]):
+                message.append(Text(""))
+            elif isinstance(first := message[0], Entity):
+                first.text = first.text.lstrip()
+                if not first.text:
                     del message[0]
                     process_first_segment(message)
 
@@ -66,10 +64,10 @@ class Bot(BaseBot, API):
         if not event.message:
             return
         segment = event.message[0]
-        if segment.type == "bot_command":
-            command, _, username = str(segment).partition("@")
+        if isinstance(segment, BotCommand):
+            command, _, username = segment.text.partition("@")
             if username and addressed_to_me(username):
-                event.message[0] = Entity.bot_command(command)
+                segment.text = command
                 event._tome = True
                 return
 
@@ -81,16 +79,15 @@ class Bot(BaseBot, API):
             event._tome = True
             return
 
-        if segment.type == "mention":
-            if addressed_to_me(str(segment)[1:]):
+        if isinstance(segment, Mention):
+            if addressed_to_me(segment.text[1:]):
                 del event.message[0]
                 process_first_segment(event.message)
                 event._tome = True
-        elif segment.type == "text":
-            text = str(segment)
+        elif isinstance(segment, Text):
             for nickname in self.config.nickname:
-                if nickname in text:
-                    event.message[0].data["text"] = text.replace(nickname, "", 1)
+                if nickname in segment.text:
+                    segment.text = segment.text.replace(nickname, "", 1)
                     process_first_segment(event.message)
                     event._tome = True
                     break
@@ -128,64 +125,12 @@ class Bot(BaseBot, API):
         if isinstance(message, str):
             return await self.send_message(chat_id=chat_id, text=message, **kwargs)
 
-        segments = [message] if isinstance(message, MessageSegment) else message
-        entities: list[Entity] = []
-        media: list[MessageSegment] = []
-        for segment in segments:
-            if segment.type == "reply":
-                if "reply_parameters" in kwargs:
-                    raise ApiNotAvailable
-                kwargs["reply_parameters"] = ReplyParameters(**segment.data)
-            elif isinstance(segment, Entity):
-                entities.append(segment)
-            else:
-                media.append(segment)
-
-        text = "".join(map(str, entities))
-        formatted = Entity.build_telegram_entities(entities)
-        if not media:
-            if formatted:
-                kwargs["entities"] = formatted
-            return await self.send_message(chat_id=chat_id, text=text, **kwargs)
-
-        if len(media) == 1:
-            segment = media[0]
-            data = {k: v for k, v in segment.data.items() if v is not None}
-            if isinstance(segment, File):
-                data[segment.type] = data.pop("file")
-            if entities:
-                if isinstance(segment, UnCombinFile) or (
-                    not isinstance(segment, File)
-                    and segment.type not in {"paid_media", "widget", "shared_widget"}
-                ):
-                    raise ApiNotAvailable
-                data["caption"] = text
-                if formatted:
-                    data["caption_entities"] = formatted
-            return await self.call_api(
-                f"send_{segment.type}", chat_id=chat_id, **(data | kwargs)
-            )
-
-        album = []
-        media_adapter = TypeAdapter(InputMedia)
-        for segment in media:
-            if (
-                not isinstance(segment, File)
-                or isinstance(segment, UnCombinFile)
-                or segment.type in {"animation", "voice"}
-            ):
-                raise ApiNotAvailable
-            data = segment.data.copy()
-            data["media"] = data.pop("file")
-            album.append(media_adapter.validate_python({"type": segment.type, **data}))
-        if entities:
-            try:
-                target = album[media_group_caption_index]
-            except IndexError:
-                target = album[0]
-            target.caption = text
-            target.caption_entities = formatted
-        return await self.send_media_group(chat_id=chat_id, media=album, **kwargs)
+        if isinstance(message, MessageSegment):
+            message = Message(message)
+        api, params = message.to_api(media_group_caption_index)
+        if "reply_parameters" in params and "reply_parameters" in kwargs:
+            raise ApiNotAvailable
+        return await self.call_api(api, chat_id=chat_id, **(params | kwargs))
 
     @override
     async def send(
@@ -204,7 +149,7 @@ class Bot(BaseBot, API):
                 raise ApiNotAvailable
             text = str(segments)
             if formatted := Entity.build_telegram_entities(
-                cast(Message[Entity], segments)
+                cast(list[Entity], segments)
             ):
                 kwargs["entities"] = formatted
             result = InlineQueryResultArticle(

@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from typing import Literal, Annotated
+from pathlib import Path
 from typing_extensions import TypeAliasType
 
 from pydantic import Field, BaseModel, ConfigDict
 
 ParseMode = Literal["MarkdownV2", "Markdown", "HTML"]
-InputFile = bytes | tuple[str, bytes]
+InputFile = bytes | Path | tuple[str, bytes]
 
 
 class User(BaseModel):

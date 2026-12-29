@@ -114,7 +114,7 @@ async def test_guest_message_uses_query_instead_of_chat(app: App):
     from nonebot.drivers import Response
     from nonebot.adapters.telegram.bot import Bot
     from nonebot.adapters.telegram.model import SentGuestMessage
-    from nonebot.adapters.telegram.message import Entity
+    from nonebot.adapters.telegram.message import Bold
 
     event = Event.parse_event(
         {
@@ -141,7 +141,7 @@ async def test_guest_message_uses_query_instead_of_chat(app: App):
     adapter = Adapter(nonebot.get_driver())
     adapter.request = request  # type: ignore[method-assign]
     bot = Bot(adapter, "123", config=bot_config)
-    sent = await bot.send(event, Entity.bold("Hi"))
+    sent = await bot.send(event, Bold("Hi"))
     assert isinstance(sent, SentGuestMessage)
     assert sent.inline_message_id == "reply"
     (reply,) = requests
@@ -228,7 +228,7 @@ async def test_gif_animation_upload(app: App, header: bytes):
     import nonebot
     from nonebot.drivers import Response
     from nonebot.adapters.telegram.bot import Bot
-    from nonebot.adapters.telegram.message import File
+    from nonebot.adapters.telegram.message import Animation
 
     captured_request = None
 
@@ -247,7 +247,7 @@ async def test_gif_animation_upload(app: App, header: bytes):
     adapter = Adapter(nonebot.get_driver())
     adapter.request = request  # type: ignore[method-assign]
     bot = Bot(adapter, "123", config=bot_config)
-    await bot.send_to(1, File.animation(header))
+    await bot.send_to(1, Animation(header))
 
     assert captured_request is not None
     assert captured_request.url.path.endswith("/sendAnimation")
@@ -265,7 +265,7 @@ async def test_live_photo_in_direct_topic(app: App):
     import nonebot
     from nonebot.drivers import Response
     from nonebot.adapters.telegram.bot import Bot
-    from nonebot.adapters.telegram.message import File, Entity
+    from nonebot.adapters.telegram.message import Bold, LivePhoto
 
     message = {
         "message_id": 1,
@@ -288,8 +288,8 @@ async def test_live_photo_in_direct_topic(app: App):
     adapter.request = request  # type: ignore[method-assign]
     bot = Bot(adapter, "123", config=bot_config)
     event = Event.parse_event({"update_id": 1, "message": message})
-    photo = File.live_photo(("clip.mp4", b"video"), ("still.jpg", b"photo"))
-    await bot.send(event, photo + Entity.bold("Live"))
+    photo = LivePhoto(("clip.mp4", b"video"), ("still.jpg", b"photo"))
+    await bot.send(event, photo + Bold("Live"))
     (sent,) = requests
     assert sent.url.path.endswith("/sendLivePhoto")
     assert sent.data["direct_messages_topic_id"] == "9"
@@ -308,7 +308,7 @@ async def test_send_to(app: App):
     from nonebot.adapters.telegram.bot import Bot
     from nonebot.adapters.telegram.model import Chat, InputMediaAudio, InputMediaPhoto
     from nonebot.adapters.telegram.model import Message as ReturnMessage
-    from nonebot.adapters.telegram.message import File, Message
+    from nonebot.adapters.telegram.message import Audio, Photo
 
     with (Path(__file__).parent / "updates.json").open("r", encoding="utf8") as f:
         test_updates = json.load(f)
@@ -349,12 +349,12 @@ async def test_send_to(app: App):
                 ).model_dump(),
             ],
         )
-        message = Message(
-            [File.photo("test.jpg", has_spoiler=True), File.audio("test.ogg")]
-        )
+        message = Photo("test.jpg", has_spoiler=True) + Audio("test.ogg")
         await bot.send_to(
             chat_id=1234567890,
             message=message,
         )
-        assert message[0].data.get("file") == "test.jpg"
-        assert message[1].data.get("file") == "test.ogg"
+        assert isinstance(message[0], Photo)
+        assert message[0].file == "test.jpg"
+        assert isinstance(message[1], Audio)
+        assert message[1].file == "test.ogg"
