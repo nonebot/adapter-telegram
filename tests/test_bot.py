@@ -174,6 +174,47 @@ async def test_callback_got_in_forum_topic(app: App):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("header", [b"GIF87a", b"GIF89a"])
+async def test_gif_animation_upload(app: App, header: bytes):
+    import httpx
+
+    import nonebot
+    from nonebot.drivers import Response
+    from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.message import File
+
+    captured_request = None
+
+    async def request(setup):
+        nonlocal captured_request
+        captured_request = setup
+        return Response(
+            200,
+            content=(
+                b'{"ok":true,"result":{"message_id":1,"date":1,'
+                b'"chat":{"id":1,"type":"private"}}}'
+            ),
+            request=setup,
+        )
+
+    adapter = Adapter(nonebot.get_driver())
+    adapter.request = request  # type: ignore[method-assign]
+    bot = Bot(adapter, "123", config=bot_config)
+    await bot.send_to(1, File.animation(header))
+
+    assert captured_request is not None
+    assert captured_request.url.path.endswith("/sendAnimation")
+    body = httpx.Request(
+        "POST",
+        str(captured_request.url),
+        data=captured_request.data,
+        files=captured_request.files,
+    ).read()
+    assert b"content-type: image/gif" in body.lower()
+    assert header in body
+
+
+@pytest.mark.asyncio
 async def test_send_to(app: App):
     from nonebot.adapters.telegram.bot import Bot
     from nonebot.adapters.telegram.model import Chat, InputMediaAudio, InputMediaPhoto

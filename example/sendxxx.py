@@ -11,6 +11,20 @@ async def _(bot: Bot, event: MessageEvent):
     await bot.send(event, "🧑‍💻" + Entity.bold("🧑‍💻") + "🧑‍💻")
 
 
+# 在 /custom_emoji 后附上一个自定义表情，复用它的备用表情和 ID。
+@on_command("custom_emoji").handle()
+async def _(bot: Bot, event: MessageEvent):
+    emojis = event.get_message()["custom_emoji"]
+    if not emojis:
+        await bot.send(event, "请在命令后附上一个自定义表情。")
+        return
+
+    emoji = emojis[0]
+    await bot.send(
+        event, Entity.custom_emoji(str(emoji), emoji.data["custom_emoji_id"])
+    )
+
+
 @on_command("location").handle()
 async def _(bot: Bot, event: MessageEvent):
     await bot.send(event, MessageSegment.location(31.2001033, 121.4326496))
