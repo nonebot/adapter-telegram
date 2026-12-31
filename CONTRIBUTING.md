@@ -87,7 +87,7 @@ GitHub Actions 每日运行一次 `Update Telegram Bot API`，也可以手动触
 
 请检查差异，特别是文档描述中的返回类型、枚举、文件参数和新增事件。手动更新时，单独用 `:alien:` 提交 `api.py` 和 `model.py`。事件解析、消息收发等手写逻辑另用 `:sparkles:` 提交。
 
-API 方法的签名供类型检查和编辑器补全使用。运行时由 NoneBot 分发到 `Bot.call_api`，待 Hook 执行完毕后再根据生成的返回类型解析结果。
+生成器为每个端点生成带关键字参数的异步方法。Python 方法名采用蛇形命名，方法体直接调用 `self.call_api()` 并传入 Telegram 官方方法名。例如，`get_me()` 调用 `self.call_api("getMe")`。API Hook、请求路径和 `RESULT_TYPES` 使用同一个官方名称，返回值在 Hook 执行完毕后解析。
 
 如果你要给 `api.py`、`method.py`、`event.py` 添加 docstring，请使用**简体中文**，并注意不要写无用注释。
 

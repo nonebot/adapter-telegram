@@ -40,13 +40,11 @@ async def test_webhook_certificate(uploads):
         "allowed_updates": ["message", "callback_query"],
         "drop_pending_updates": False,
     }
-    request = await uploads("set_webhook", **params)
+    request = await uploads("setWebhook", **params)
     assert request.json["drop_pending_updates"] is False
     assert request.json["allowed_updates"] == ["message", "callback_query"]
 
-    request = await uploads(
-        "set_webhook", **params, certificate=("public.pem", b"cert")
-    )
+    request = await uploads("setWebhook", **params, certificate=("public.pem", b"cert"))
     assert request.json is None
     assert request.data["url"] == "https://example.org"
     assert json.loads(request.data["allowed_updates"]) == ["message", "callback_query"]
@@ -59,18 +57,18 @@ async def test_direct_files_and_paths(uploads, tmp_path: Path):
     path = tmp_path / "image.jpg"
     path.write_bytes(b"image")
     request = await uploads(
-        "send_video_note", chat_id=1, video_note=b"video", thumbnail=path
+        "sendVideoNote", chat_id=1, video_note=b"video", thumbnail=path
     )
     assert request.data == {"chat_id": "1"}
     files = dict(request.files)
     assert files["video_note"][1] == b"video"
     assert files["thumbnail"] == ("image.jpg", b"image", None)
 
-    request = await uploads("send_photo", photo=str(path))
+    request = await uploads("sendPhoto", photo=str(path))
     assert request.files is None
     assert request.json == {"photo": str(path)}
 
-    request = await uploads("delete_sticker_from_set", sticker=str(path))
+    request = await uploads("deleteStickerFromSet", sticker=str(path))
     assert request.files is None
     assert request.json == {"sticker": str(path)}
 
@@ -95,7 +93,7 @@ async def test_nested_path_and_remote_id_are_distinct(uploads, tmp_path: Path):
     path = tmp_path / "clip.mp4"
     path.write_bytes(b"clip")
     video = InputMediaVideo(media=path, cover=str(path))
-    request = await uploads("edit_message_media", media=video)
+    request = await uploads("editMessageMedia", media=video)
     media = json.loads(request.data["media"])
     assert media["cover"] == str(path)
     assert request.files == [
@@ -112,7 +110,7 @@ async def test_reusable_media_with_duplicate_filenames(uploads, tmp_path: Path):
     )
     photo = InputMediaPhoto(media=("same.mp4", b"other"))
     for _ in range(2):
-        request = await uploads("send_media_group", chat_id=1, media=[video, photo])
+        request = await uploads("sendMediaGroup", chat_id=1, media=[video, photo])
         first, second = json.loads(request.data["media"])
         assert first["caption"] == str(path)
         assert first["type"] == "video"
@@ -135,7 +133,7 @@ async def test_remote_media_stays_json(uploads):
     file_id = "A" * 300
     url = "https://example.org/thumbnail.jpg"
     video = InputMediaVideo(media=file_id, thumbnail=url)
-    request = await uploads("edit_message_media", media=video)
+    request = await uploads("editMessageMedia", media=video)
     assert request.files is None
     assert request.data is None
     assert request.json["media"] == {
@@ -164,7 +162,7 @@ async def test_nested_rich_message(uploads):
         ]
     }
     request = await uploads(
-        "send_rich_message", rich_message=InputRichMessage.model_validate(rich_message)
+        "sendRichMessage", rich_message=InputRichMessage.model_validate(rich_message)
     )
     blocks = json.loads(request.data["rich_message"])["blocks"]
     video = blocks[0]["blocks"][0]["video"]

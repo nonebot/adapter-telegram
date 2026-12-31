@@ -43,11 +43,9 @@ async def build_request(
     proxy: str | None,
 ) -> Request:
     """构造 Telegram Bot API 请求。"""
-    first, *rest = api.split("_")
-    method = first + "".join(word.capitalize() for word in rest)
     test = "/test" if config.is_test else ""
     timeout = UNSET
-    if method == "getUpdates":
+    if api == "getUpdates":
         wait = data.get("timeout")
         if isinstance(wait, int | float) and not isinstance(wait, bool):
             # HTTP 读取超时需要覆盖 Telegram 服务端的长轮询等待时间。
@@ -60,7 +58,7 @@ async def build_request(
     params, uploads = encode_params(data)
     return Request(
         "POST",
-        f"{config.api_server}bot{config.token}{test}/{method}",
+        f"{config.api_server}bot{config.token}{test}/{api}",
         data=params if uploads else None,
         json=None if uploads else params,
         files={name: await read_file(name, file) for name, file in uploads.items()},

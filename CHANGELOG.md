@@ -23,8 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### API 自动生成
 
-- 直接从 Telegram 官方文档生成模型、方法签名、官方文档链接和返回类型。每日检查上游变更，发现差异后自动提交更新 PR。
-- 原生方法使用 NoneBot 的动态分发。`bot.get_me()` 和 `bot.call_api("get_me")` 保持相同的返回类型，方法签名供静态类型检查使用。
+- 直接从 Telegram 官方文档生成模型和带完整签名的异步方法。每日检查上游变更，发现差异后自动提交更新 PR。
+- **破坏性变更**：`bot.call_api()` 和 NoneBot API Hook 统一使用 Telegram 官方方法名。将 `bot.call_api("get_me")` 改为 `bot.call_api("getMe")`，Python 方法仍写作 `bot.get_me()`。两种调用都返回 `BotFullInfo`。
 
 ### 强类型消息段
 

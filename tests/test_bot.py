@@ -19,22 +19,57 @@ async def test_api_result_after_nonebot_hooks(
     from nonebot.adapters.telegram.model import BotName
 
     async def rename(bot, exception, api, data, result):
-        if api == "get_my_name" and result == {"name": "original"}:
+        if api == "getMyName" and result == {"name": "original"}:
             raise MockApiException({"name": "replaced"})
 
     monkeypatch.setattr(Bot, "_called_api_hook", {rename})
     async with app.test_api() as ctx:
         bot = Bot(ctx.create_adapter(base=Adapter), "123", config=bot_config)
-        ctx.should_call_api(
-            "get_my_name", {"language_code": "zh"}, {"name": "original"}
-        )
+        ctx.should_call_api("getMyName", {"language_code": "zh"}, {"name": "original"})
         assert await bot.get_my_name(language_code="zh") == BotName(name="replaced")
 
-        ctx.should_call_api("get_my_name", {}, {"name": "direct"})
-        assert await bot.call_api("get_my_name") == BotName(name="direct")
+        ctx.should_call_api("getMyName", {}, {"name": "direct"})
+        assert await bot.call_api("getMyName") == BotName(name="direct")
 
-        ctx.should_call_api("future_method", {}, {"name": "raw"})
-        assert await bot.call_api("future_method") == {"name": "raw"}
+        ctx.should_call_api(
+            "setWebhook",
+            {"url": "https://example.org", "drop_pending_updates": False},
+            True,
+        )
+        assert await bot.set_webhook(
+            url="https://example.org", drop_pending_updates=False
+        )
+
+        ctx.should_call_api("futureMethod", {}, {"name": "raw"})
+        assert await bot.call_api("futureMethod") == {"name": "raw"}
+
+
+async def test_generated_method_signature_and_raw_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    import nonebot
+    from nonebot.drivers import Response
+    from nonebot.adapters.telegram.bot import Bot
+
+    adapter = Adapter(nonebot.get_driver())
+    bot = Bot(adapter, "123", config=bot_config)
+    endpoints = []
+
+    async def request(setup):
+        endpoints.append(setup.url.name)
+        return Response(
+            200, content=b'{"ok":true,"result":{"file_id":"x","file_unique_id":"y"}}'
+        )
+
+    monkeypatch.setattr(adapter, "request", request)
+    with pytest.raises(TypeError, match="file_id"):
+        await bot.get_file()
+    assert (await bot.get_file(file_id="x")).file_unique_id == "y"
+    assert await bot.call_api("custom_endpoint") == {
+        "file_id": "x",
+        "file_unique_id": "y",
+    }
+    assert endpoints == ["getFile", "custom_endpoint"]
 
 
 @pytest.mark.asyncio
@@ -195,11 +230,11 @@ async def test_adapter_shutdown(monkeypatch: pytest.MonkeyPatch, with_polling: b
     webhooks = []
 
     async def call_api(bot, api, **params):
-        if api == "get_me":
+        if api == "getMe":
             return BotFullInfo.model_construct(username=f"bot{bot.self_id}")
-        if api == "set_webhook":
+        if api == "setWebhook":
             webhooks.append(params)
-        if api == "get_updates":
+        if api == "getUpdates":
             polling.set()
             try:
                 await asyncio.Event().wait()
@@ -214,7 +249,7 @@ async def test_adapter_shutdown(monkeypatch: pytest.MonkeyPatch, with_polling: b
         finally:
             finished.add("webhook")
 
-    monkeypatch.setattr(Bot, "call_api", call_api)
+    monkeypatch.setattr(adapter, "_call_api", call_api)
     monkeypatch.setattr(Bot, "handle_event", handle_event)
     async with driver.asgi.router.lifespan_context(driver.asgi):
         if with_polling:
@@ -276,17 +311,17 @@ async def test_update_delivery(app: App, monkeypatch: pytest.MonkeyPatch):
     offsets = []
     events = asyncio.Queue()
 
-    async def call_api(api, **params):
-        if api == "get_me":
+    async def call_api(bot, api, **params):
+        if api == "getMe":
             return BotFullInfo.model_construct(username="test")
-        if api == "get_updates":
-            offsets.append(params["offset"])
+        if api == "getUpdates":
+            offsets.append(params.get("offset"))
             if len(offsets) == 1:
                 return [update]
             raise asyncio.CancelledError
         return True
 
-    monkeypatch.setattr(bot, "call_api", call_api)
+    monkeypatch.setattr(adapter, "_call_api", call_api)
     monkeypatch.setattr(bot, "handle_event", events.put)
     with pytest.raises(asyncio.CancelledError):
         await adapter.poll(bot)
@@ -515,7 +550,7 @@ async def test_send_to(app: App):
     from nonebot.adapters.telegram.bot import Bot
     from nonebot.adapters.telegram.model import Chat, InputMediaAudio, InputMediaPhoto
     from nonebot.adapters.telegram.model import Message as ReturnMessage
-    from nonebot.adapters.telegram.message import Audio, Photo
+    from nonebot.adapters.telegram.message import Audio, Photo, ChatAction
 
     with (Path(__file__).parent / "updates.json").open("r", encoding="utf8") as f:
         test_updates = json.load(f)
@@ -534,7 +569,12 @@ async def test_send_to(app: App):
         )
         bot.username = "test"
         ctx.should_call_api(
-            "send_media_group",
+            "sendChatAction", {"chat_id": 1111111, "action": "typing"}, True
+        )
+        assert await bot.send(event, ChatAction("typing"))
+
+        ctx.should_call_api(
+            "sendMediaGroup",
             {
                 "chat_id": 1234567890,
                 "media": [

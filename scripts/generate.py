@@ -1,4 +1,4 @@
-"""从 Telegram 官方 Bot API 文档生成模型和 NoneBot 的 API 类型声明。"""
+"""从 Telegram 官方 Bot API 文档生成模型和 NoneBot 的 API 方法。"""
 
 import re
 import sys
@@ -290,18 +290,20 @@ def render_api(spec: Spec) -> str:
     for name, method in spec.methods.items():
         snake = re.sub(r"[A-Z]", lambda m: "_" + m[0].lower(), name)
         result = " | ".join(map(python_type, method.returns))
-        results.append(f'    "{snake}": {result},')
+        results.append(f'    "{name}": {result},')
         args = ["self, *," if method.fields else "self"]
+        call = [f'"{name}"']
         for field in method.fields:
             param = declaration(name, field, defined) + ","
             if field.name == "timeout":
                 param += "  # noqa: ASYNC109 - Telegram long polling parameter"
             args.append(param)
+            call.append(f"{field.name}={field.name}")
         signature = "\n".join(args) + "\n"
         methods.append(
-            f"        async def {snake}({signature}) -> {result}:\n"
-            f'            """{DOCS}#{name.lower()}"""\n'
-            "            ..."
+            f"    async def {snake}({signature}) -> {result}:\n"
+            f'        """{DOCS}#{name.lower()}"""\n'
+            f"        return await self.call_api({', '.join(call)})"
         )
     body = "\n\n".join(methods)
     imports = set(re.findall(r"\b[A-Z]\w*", body)) & (
@@ -309,12 +311,13 @@ def render_api(spec: Spec) -> str:
     )
     return (
         "from typing import TYPE_CHECKING, Literal\n"
+        "from nonebot.adapters import Bot as BaseBot\n"
         f"from .model import ({', '.join(sorted(imports))})\n\n"
         "if TYPE_CHECKING:\n"
         "    from typing_extensions import TypeForm\n"
         "    RESULT_TYPES: dict[str, TypeForm[object]]\n\n"
         "RESULT_TYPES = {\n" + "\n".join(results) + "\n}\n\n"
-        "class API:\n    if TYPE_CHECKING:\n" + body + "\n"
+        "class API(BaseBot):\n" + body + "\n"
     )
 
 
