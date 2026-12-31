@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 请求与连接管理
+
+- `request.py` 负责请求编码和响应解析，`upload.py` 为 `InputFile` 提供附件序列化和文件读取，继续通过 NoneBot Driver 发送请求。
+- JSON 请求保留数字、布尔值、数组和对象的原生类型。上传文件时使用 multipart 表单，协议模型中的 `InputFile` 字段自动生成 `attach://` 引用。
+- 由 NoneBot Driver 管理轮询和事件处理任务。关闭时，适配器会断开每个机器人的连接，纯 Webhook 和混合模式下的后台任务都会随 Driver 退出。
+
 ### 事件系统
 
 - 新增 `Event.from_update()`，轮询直接复用已解析的 `Update`，首批更新立即分发。
@@ -17,8 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### API 自动生成
 
-- 直接从 Telegram 官方文档生成模型、方法签名、官方文档链接和返回类型。每日检查上游变更，发现差异后自动提交更新 PR。
-- 原生方法使用 NoneBot 的动态分发。`bot.get_me()` 和 `bot.call_api("get_me")` 保持相同的返回类型，方法签名供静态类型检查使用。
+- 直接从 Telegram 官方文档生成模型、请求参数类型和异步方法。每日检查上游变更，发现差异后自动提交更新 PR。
+- 原生方法通过 `TypedDict` 和 `Unpack` 提供关键字参数补全及静态检查。运行时签名改为 `**kwargs`，插件可从 `nonebot.adapters.telegram.params` 导入各方法的参数类型。
+- **破坏性变更**：`bot.call_api()` 和 NoneBot API Hook 统一使用 Telegram 官方方法名。`bot.call_api("getMe")` 返回原始字典，需要 `BotFullInfo` 对象时使用 `bot.get_me()`。
 
 ### 强类型消息段
 

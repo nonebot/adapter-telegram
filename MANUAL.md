@@ -12,12 +12,30 @@ nb adapter install nonebot-adapter-telegram
 
 适配器按 [Telegram Bot API 10.5](https://core.telegram.org/bots/api-changelog#november-22-2026) 提供接口。使用自建 Bot API 服务时，请同步升级服务端。Python 最低版本为 3.11，Pydantic 最低版本为 2.7。
 
-原生 API 方法统一使用关键字参数，方法名采用蛇形命名。例如：
+Python 方法保留蛇形命名，参数统一按关键字传入，返回值按方法签名解析。`bot.call_api()` 直接使用 Telegram 官方方法名，返回原始结果。例如：
 
 ```python
-await bot.edit_message_text(chat_id=chat_id, message_id=message_id, text="已更新")
-await bot.set_my_settings(callback_query_mode="default")
+file = await bot.get_file(file_id=file_id)
+print(file.file_unique_id)
+
+raw = await bot.call_api("getFile", file_id=file_id)
+print(raw["file_unique_id"])
 ```
+
+两种调用都会执行 NoneBot API Hook。生成的方法在 Hook 执行完毕后解析结果。使用 `on_calling_api` 或 `on_called_api` 的插件请同步更新 `api` 判断，例如将 `api == "send_message"` 改为 `api == "sendMessage"`。尚未收录的新接口也可以通过 `bot.call_api()` 调用。
+
+需要分步构造参数时，可以从 `nonebot.adapters.telegram.params` 导入对应的 `TypedDict`。编辑器能补全参数名，Pyright 会检查必填项和参数类型：
+
+```python
+from nonebot.adapters.telegram.params import SendMessageParams
+
+params: SendMessageParams = {"chat_id": chat_id, "text": "你好"}
+if silent:
+    params["disable_notification"] = True
+await bot.send_message(**params)
+```
+
+带参数的方法在运行时使用 `**kwargs` 接收参数，必填项由静态类型检查器和 Telegram 服务端检查。可选参数传入 `None` 时，生成的方法会在执行 Hook 前省略该字段。
 
 - `bot.get_me()` 返回 `BotFullInfo`，机器人功能开关从 `User` 移至这里。适配器会识别 `active_usernames` 中的群聊指名命令。
 - `event.reply_to_message` 是 Telegram 的 `model.Message`，可以直接读取 `.text`、`.from_` 等字段。`event.telegram_model` 保留原始 `Update` 的结构。
@@ -65,7 +83,7 @@ await bot.send(event, Reply(event.message_id) + Photo(Path("photo.jpg")) + Bold(
 await bot.send(event, Video("video_file_id", cover=Path("cover.jpg")) + Text("视频"))
 ```
 
-本地文件请用 `pathlib.Path`。字符串表示 Telegram `file_id` 或 URL，字节上传可用 `bytes` 或 `(文件名, bytes)`。这些规则也适用于原生 API 和相册里的附件。
+本地文件请用 `pathlib.Path`。字符串表示 Telegram `file_id` 或 URL，字节上传可用 `bytes` 或 `(文件名, bytes)`。原生 API 的嵌套附件请使用对应的协议模型，例如 `send_media_group` 的 `media` 列表中使用 `InputMediaPhoto(media=Path("photo.jpg"))`，参见[相册示例](./example/photo.py)。
 
 | 旧写法 | 新写法 |
 | --- | --- |
@@ -160,7 +178,7 @@ telegram_bots = [{"token": "1234567890:ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHI", "al
 
 ### 使用 Long polling 获取事件（推荐）
 
-只要不在 `env` 文件中设置 `url`，默认使用 long polling 模式。
+每个机器人默认使用 Long polling。可以在同一个 `telegram_bots` 列表中混用两种模式，为需要 Webhook 的机器人设置 `is_webhook = true`。
 
 ### 使用 Webhook 获取事件（不推荐）
 
@@ -172,7 +190,7 @@ telegram_bots = [{"token": "1234567890:ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHI", "al
 
 Telegram Bot 的 webhook 必须使用 https 协议，所以你需要公网 IP、域名，以及 TLS 证书，并通过反向代理等方式使 NoneBot 能够接受到来自 Telegram 服务器的 webhook 消息。
 
-要令 Telegram 适配器启用此模式，需要将域名填入 `env` 文件：
+在 `env` 文件中填写公网地址。适配器会自动追加 `/telegram`，并通过 Telegram 的 `secret_token` 区分共用该地址的机器人：
 
 ```dotenv
 telegram_bots = [{"token": "1234567890:ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHI", "is_webhook": true}]

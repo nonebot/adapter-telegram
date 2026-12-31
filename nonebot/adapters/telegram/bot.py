@@ -1,15 +1,11 @@
 from uuid import uuid4
 from typing import Any, cast
-from functools import cache
 from typing_extensions import override
 
-from pydantic import TypeAdapter
-
 from nonebot.message import handle_event
-from nonebot.adapters import Bot as BaseBot
 from nonebot.adapters import Adapter
 
-from .api import API, RESULT_TYPES
+from .api import API
 from .event import Event, ChatTarget, GuestTarget, MessageEvent
 from .model import (
     InputTextMessageContent,
@@ -20,15 +16,8 @@ from .message import Text, Entity, Mention, Message, BotCommand, MessageSegment
 from .exception import ApiNotAvailable
 
 
-@cache
-def _result_adapter(api: str) -> TypeAdapter[object]:
-    return TypeAdapter(RESULT_TYPES[api])
-
-
-class Bot(BaseBot, API):
-    """
-    Telegram Bot 适配。继承属性参考 `BaseBot <./#class-basebot>`_ 。
-    """
+class Bot(API):
+    """Telegram Bot。"""
 
     def __init__(
         self,
@@ -102,13 +91,6 @@ class Bot(BaseBot, API):
             self._check_tome(event)
         await handle_event(self, event)
 
-    @override
-    async def call_api(self, api: str, **data: Any) -> Any:
-        result = await super().call_api(api, **data)
-        if api in RESULT_TYPES:
-            return _result_adapter(api).validate_python(result)
-        return result
-
     async def send_to(
         self,
         chat_id: int | str,
@@ -126,10 +108,10 @@ class Bot(BaseBot, API):
 
         if isinstance(message, MessageSegment):
             message = Message(message)
-        api, params = message.to_api(media_group_caption_index)
+        method, params = message.to_api(media_group_caption_index)
         if "reply_parameters" in params and "reply_parameters" in kwargs:
             raise ApiNotAvailable
-        return await self.call_api(api, chat_id=chat_id, **(params | kwargs))
+        return await getattr(self, method)(chat_id=chat_id, **(params | kwargs))
 
     @override
     async def send(
@@ -173,10 +155,8 @@ class Bot(BaseBot, API):
         if target.message_thread_id is not None:
             kwargs.setdefault("message_thread_id", target.message_thread_id)
 
-        return await self.send_to(
-            target.chat_id,
-            message,
-            disable_notification=disable_notification,
-            protect_content=protect_content,
-            **kwargs,
-        )
+        if disable_notification is not None:
+            kwargs["disable_notification"] = disable_notification
+        if protect_content is not None:
+            kwargs["protect_content"] = protect_content
+        return await self.send_to(target.chat_id, message, **kwargs)

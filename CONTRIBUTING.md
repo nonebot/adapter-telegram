@@ -73,7 +73,7 @@ nonemoji commit [-e EMOJI] [-m MESSAGE] [-- ...]
 
 ### 更新 Telegram Bot API
 
-`scripts/generate.py` 直接读取 [Telegram 官方文档](https://core.telegram.org/bots/api) 的 HTML，自动识别版本并生成 `api.py` 和 `model.py`。这两个文件随包发布，普通 PR 的检查使用仓库中的代码。
+`scripts/generate.py` 直接读取 [Telegram 官方文档](https://core.telegram.org/bots/api) 的 HTML，自动识别版本并生成协议模型 `model.py`、请求参数类型 `params.py` 和 API 方法 `api.py`。这三个文件随包发布，普通 PR 的检查使用仓库中的代码。
 
 ```bash
 # 生成最新版接口和模型
@@ -85,9 +85,11 @@ uv run scripts/generate.py --check
 
 GitHub Actions 每日运行一次 `Update Telegram Bot API`，也可以手动触发。生成结果有变化时，工作流会从 `automation/telegram-bot-api` 分支向 `main` 创建或更新 PR。
 
-请检查差异，特别是文档描述中的返回类型、枚举、文件参数和新增事件。手动更新时，单独用 `:alien:` 提交 `api.py` 和 `model.py`。事件解析、消息收发等手写逻辑另用 `:sparkles:` 提交。
+请检查差异，特别是文档描述中的返回类型、枚举、文件参数和新增事件。手动更新时，单独用 `:alien:` 提交 `api.py`、`params.py` 和 `model.py`。事件解析、消息收发等手写逻辑另用 `:sparkles:` 提交。
 
-API 方法的签名供类型检查和编辑器补全使用。运行时由 NoneBot 分发到 `Bot.call_api`，待 Hook 执行完毕后再根据生成的返回类型解析结果。
+有参数的端点通过 `TypedDict` 声明字段，用 `NotRequired` 标记可选项。生成的异步方法使用 `Unpack` 将字段展开为关键字参数，例如 `send_message(self, **kwargs: Unpack[params.SendMessageParams])`。
+
+Python 方法名采用蛇形命名，API Hook 和请求路径使用 Telegram 官方方法名。`call_api()` 保留 NoneBot 的原始返回值，生成的方法在 Hook 执行完毕后按返回类型校验。例如，`get_me()` 调用 `self.call_api("getMe")`，再用 `BotFullInfo.model_validate()` 解析结果。列表、联合类型和标量通过 `TypeAdapter` 校验。
 
 如果你要给 `api.py`、`method.py`、`event.py` 添加 docstring，请使用**简体中文**，并注意不要写无用注释。
 

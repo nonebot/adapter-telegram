@@ -19,22 +19,90 @@ async def test_api_result_after_nonebot_hooks(
     from nonebot.adapters.telegram.model import BotName
 
     async def rename(bot, exception, api, data, result):
-        if api == "get_my_name" and result == {"name": "original"}:
+        if api == "getMyName" and result == {"name": "original"}:
             raise MockApiException({"name": "replaced"})
 
     monkeypatch.setattr(Bot, "_called_api_hook", {rename})
     async with app.test_api() as ctx:
         bot = Bot(ctx.create_adapter(base=Adapter), "123", config=bot_config)
-        ctx.should_call_api(
-            "get_my_name", {"language_code": "zh"}, {"name": "original"}
-        )
+        ctx.should_call_api("getMyName", {"language_code": "zh"}, {"name": "original"})
         assert await bot.get_my_name(language_code="zh") == BotName(name="replaced")
 
-        ctx.should_call_api("get_my_name", {}, {"name": "direct"})
-        assert await bot.call_api("get_my_name") == BotName(name="direct")
+        ctx.should_call_api("getMyName", {}, {"name": "original"})
+        assert await bot.call_api("getMyName") == {"name": "replaced"}
 
-        ctx.should_call_api("future_method", {}, {"name": "raw"})
-        assert await bot.call_api("future_method") == {"name": "raw"}
+        ctx.should_call_api(
+            "setWebhook",
+            {"url": "https://example.org", "drop_pending_updates": False},
+            True,
+        )
+        assert await bot.set_webhook(
+            url="https://example.org", ip_address=None, drop_pending_updates=False
+        )
+
+        ctx.should_call_api("futureMethod", {}, {"name": "raw"})
+        assert await bot.call_api("futureMethod") == {"name": "raw"}
+
+
+async def test_generated_union_results(app: App):
+    from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.model import Message, ChatMemberLeft
+
+    async with app.test_api() as ctx:
+        bot = Bot(ctx.create_adapter(base=Adapter), "123", config=bot_config)
+        member = {
+            "status": "left",
+            "user": {"id": 42, "is_bot": False, "first_name": "Alice"},
+        }
+        ctx.should_call_api("getChatMember", {"chat_id": -7, "user_id": 42}, member)
+        assert isinstance(
+            await bot.get_chat_member(chat_id=-7, user_id=42), ChatMemberLeft
+        )
+
+        params = {"chat_id": -7, "message_id": 1, "text": "updated"}
+        ctx.should_call_api(
+            "editMessageText",
+            params,
+            {"chat": {"id": -7, "type": "group"}, "message_id": 1, "date": 2},
+        )
+        assert isinstance(await bot.edit_message_text(**params), Message)
+
+        inline = {"inline_message_id": "id", "text": "updated"}
+        ctx.should_call_api("editMessageText", inline, True)
+        assert await bot.edit_message_text(**inline) is True
+
+
+async def test_generated_method_signature_and_raw_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from typing import Unpack, get_type_hints
+
+    import nonebot
+    from nonebot.drivers import Response
+    from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.params import GetFileParams, SendMessageParams
+
+    adapter = Adapter(nonebot.get_driver())
+    bot = Bot(adapter, "123", config=bot_config)
+    endpoints = []
+
+    async def request(setup):
+        endpoints.append(setup.url.name)
+        return Response(
+            200, content=b'{"ok":true,"result":{"file_id":"x","file_unique_id":"y"}}'
+        )
+
+    monkeypatch.setattr(adapter, "request", request)
+    assert get_type_hints(bot.get_file)["kwargs"] == Unpack[GetFileParams]
+    assert GetFileParams.__required_keys__ == {"file_id"}
+    assert get_type_hints(bot.send_message)["kwargs"] == Unpack[SendMessageParams]
+    assert SendMessageParams.__required_keys__ == {"text"}
+    assert "chat_id" in SendMessageParams.__optional_keys__
+    assert (await bot.get_file(file_id="x")).file_unique_id == "y"
+    raw = {"file_id": "x", "file_unique_id": "y"}
+    assert await bot.call_api("getFile", file_id="x") == raw
+    assert await bot.call_api("custom_endpoint") == raw
+    assert endpoints == ["getFile", "getFile", "custom_endpoint"]
 
 
 @pytest.mark.asyncio
@@ -52,6 +120,7 @@ async def test_get_updates_request(app: App, config: BotConfig, expected_url: st
     import nonebot
     from nonebot.drivers import DEFAULT_TIMEOUT, Timeout, Response
     from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.model import Update
 
     captured_request = None
 
@@ -60,11 +129,12 @@ async def test_get_updates_request(app: App, config: BotConfig, expected_url: st
         captured_request = setup
         return Response(
             200,
-            content=b'{"ok": true, "result": []}',
+            content=b'{"ok": true, "result": [{"update_id": 7}]}',
             request=setup,
         )
 
     adapter = Adapter(nonebot.get_driver())
+    adapter.adapter_config.proxy = "http://proxy.example.org:8080"
     adapter.request = request  # type: ignore[method-assign]
     bot = Bot(
         adapter,
@@ -72,15 +142,50 @@ async def test_get_updates_request(app: App, config: BotConfig, expected_url: st
         config=config,
     )
 
-    await bot.get_updates(timeout=30)
+    assert await bot.get_updates(timeout=30) == [Update(update_id=7)]
 
     assert captured_request is not None
     assert str(captured_request.url) == expected_url
+    assert captured_request.proxy == "http://proxy.example.org:8080"
+    assert captured_request.json == {"timeout": 30}
     timeout = captured_request.timeout
     assert isinstance(timeout, Timeout)
     assert timeout.read == 35.0
     assert timeout.connect == DEFAULT_TIMEOUT.connect
     assert timeout.total == DEFAULT_TIMEOUT.total
+
+
+async def test_api_error_mapping(app: App, monkeypatch: pytest.MonkeyPatch):
+    import nonebot
+    from nonebot.drivers import Response
+    from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.exception import (
+        ActionFailed,
+        NetworkError,
+        ApiNotAvailable,
+    )
+
+    adapter = Adapter(nonebot.get_driver())
+    bot = Bot(adapter, "123", config=bot_config)
+    responses = iter(
+        [
+            Response(403, content=b'{"ok":false,"description":"Forbidden"}'),
+            Response(404, content=b'{"ok":false,"description":"Not Found"}'),
+            Response(502, content=b"Bad Gateway"),
+        ]
+    )
+
+    async def request(setup):
+        return next(responses)
+
+    monkeypatch.setattr(adapter, "request", request)
+    with pytest.raises(ActionFailed) as error:
+        await bot.get_me()
+    assert error.value.description == "Forbidden"
+    with pytest.raises(ApiNotAvailable):
+        await bot.get_me()
+    with pytest.raises(NetworkError, match="502"):
+        await bot.get_me()
 
 
 @pytest.mark.asyncio
@@ -135,6 +240,88 @@ async def test_check_tome(app: App, text, entity, reply, expected, to_me):
             assert event.get_message()[0].type == "bot_command"
 
 
+@pytest.mark.parametrize("with_polling", [False, True])
+async def test_adapter_shutdown(monkeypatch: pytest.MonkeyPatch, with_polling: bool):
+    import asyncio
+
+    from httpx import AsyncClient, ASGITransport
+
+    from nonebot.config import Env, Config
+    from nonebot.drivers.fastapi import Driver
+    from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.model import BotFullInfo
+
+    bots = [{"token": "1:test", "is_webhook": True, "allowed_updates": ["message"]}]
+    if with_polling:
+        bots.append({"token": "2:test"})
+    driver = Driver(
+        Env(), Config(telegram_bots=bots, telegram_webhook_url="https://example.org")
+    )
+    adapter = Adapter(driver)
+    polling = asyncio.Event()
+    handling = asyncio.Event()
+    finished = set()
+    webhooks = []
+
+    async def call_api(bot, api, **params):
+        if api == "getMe":
+            return BotFullInfo.model_construct(username=f"bot{bot.self_id}")
+        if api == "setWebhook":
+            webhooks.append(params)
+        if api == "getUpdates":
+            polling.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                finished.add("poll")
+        return True
+
+    async def handle_event(bot, event):
+        handling.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            finished.add("webhook")
+
+    monkeypatch.setattr(adapter, "_call_api", call_api)
+    monkeypatch.setattr(Bot, "handle_event", handle_event)
+    async with driver.asgi.router.lifespan_context(driver.asgi):
+        if with_polling:
+            await asyncio.wait_for(polling.wait(), timeout=2)
+        assert set(driver.bots) == ({"1", "2"} if with_polling else {"1"})
+        assert webhooks == [
+            {
+                "url": "https://example.org/telegram",
+                "secret_token": adapter.bots["1"].secret_token,
+                "allowed_updates": ["message"],
+            }
+        ]
+        async with AsyncClient(transport=ASGITransport(app=driver.asgi)) as client:
+            url = webhooks[0]["url"]
+            assert (await client.post(url)).status_code == 401
+            response = await client.post(
+                url,
+                headers={
+                    "X-Telegram-Bot-Api-Secret-Token": webhooks[0]["secret_token"]
+                },
+                json={
+                    "update_id": 1,
+                    "message": {
+                        "message_id": 2,
+                        "date": 1,
+                        "chat": {"id": 42, "type": "private"},
+                        "text": "hello",
+                    },
+                },
+            )
+            assert response.status_code == 204
+        await asyncio.wait_for(handling.wait(), timeout=2)
+
+    assert not driver.bots
+    assert not adapter.bots
+    assert finished == ({"poll", "webhook"} if with_polling else {"webhook"})
+
+
 async def test_update_delivery(app: App, monkeypatch: pytest.MonkeyPatch):
     import asyncio
 
@@ -156,44 +343,46 @@ async def test_update_delivery(app: App, monkeypatch: pytest.MonkeyPatch):
     }
     update = Update.model_validate(raw)
     offsets = []
-    events = []
+    events = asyncio.Queue()
 
-    async def call_api(api, **params):
-        if api == "get_me":
+    async def call_api(bot, api, **params):
+        if api == "getMe":
             return BotFullInfo.model_construct(username="test")
-        if api == "get_updates":
-            offsets.append(params["offset"])
+        if api == "getUpdates":
+            offsets.append(params.get("offset"))
             if len(offsets) == 1:
                 return [update]
             raise asyncio.CancelledError
         return True
 
-    async def receive(event):
-        events.append(event)
+    monkeypatch.setattr(adapter, "_call_api", call_api)
+    monkeypatch.setattr(bot, "handle_event", events.put)
+    with pytest.raises(asyncio.CancelledError):
+        await adapter.poll(bot)
+    assert bot.self_id not in adapter.bots
+    assert offsets == [None, 18]
+    polled = await asyncio.wait_for(events.get(), timeout=2)
+    assert polled.telegram_model is update
 
-    monkeypatch.setattr(bot, "call_api", call_api)
-    monkeypatch.setattr(bot, "handle_event", receive)
+    webhook_bot = Bot(
+        adapter, "456", config=BotConfig(token="456:test", is_webhook=True)
+    )
+    monkeypatch.setattr(webhook_bot, "handle_event", events.put)
+    adapter.bot_connect(webhook_bot)
     try:
-        with pytest.raises(asyncio.CancelledError):
-            await adapter.poll(bot)
-        await asyncio.gather(*adapter.tasks)
-        assert offsets == [None, 18]
-        assert events[0].telegram_model is update
-
         request = Request(
             "POST",
             "https://example.org/telegram",
-            headers={"X-Telegram-Bot-Api-Secret-Token": bot.secret_token},
+            headers={"X-Telegram-Bot-Api-Secret-Token": webhook_bot.secret_token},
             content=json.dumps(raw).encode(),
         )
         assert (await adapter.handle_http(request)).status_code == 204
-        await asyncio.gather(*adapter.tasks)
-        polled, webhook = events
+        webhook = await asyncio.wait_for(events.get(), timeout=2)
         assert webhook.get_plaintext() == polled.get_plaintext() == "hello"
         assert webhook.get_target() == polled.get_target()
         assert webhook.telegram_model == update
     finally:
-        adapter.bot_disconnect(bot)
+        adapter.bot_disconnect(webhook_bot)
 
 
 async def test_guest_message_uses_query_instead_of_chat(app: App):
@@ -235,7 +424,7 @@ async def test_guest_message_uses_query_instead_of_chat(app: App):
     assert reply.url.path.endswith("/answerGuestQuery")
     assert reply.json["guest_query_id"] == "query"
     assert "chat_id" not in reply.json
-    assert json.loads(reply.json["result"])["input_message_content"] == {
+    assert reply.json["result"]["input_message_content"] == {
         "message_text": "Hi",
         "entities": [{"type": "bold", "offset": 0, "length": 2}],
     }
@@ -303,7 +492,7 @@ async def test_callback_got_in_forum_topic(app: App):
             )
             ctx.receive_event(bot, reply)
 
-    assert prompts == [{"chat_id": "-100", "message_thread_id": "7", "text": "Name?"}]
+    assert prompts == [{"chat_id": -100, "message_thread_id": 7, "text": "Name?"}]
     assert answers == ["Alice"]
 
 
@@ -395,7 +584,7 @@ async def test_send_to(app: App):
     from nonebot.adapters.telegram.bot import Bot
     from nonebot.adapters.telegram.model import Chat, InputMediaAudio, InputMediaPhoto
     from nonebot.adapters.telegram.model import Message as ReturnMessage
-    from nonebot.adapters.telegram.message import Audio, Photo
+    from nonebot.adapters.telegram.message import Audio, Photo, ChatAction
 
     with (Path(__file__).parent / "updates.json").open("r", encoding="utf8") as f:
         test_updates = json.load(f)
@@ -414,7 +603,12 @@ async def test_send_to(app: App):
         )
         bot.username = "test"
         ctx.should_call_api(
-            "send_media_group",
+            "sendChatAction", {"chat_id": 1111111, "action": "typing"}, True
+        )
+        assert await bot.send(event, ChatAction("typing"))
+
+        ctx.should_call_api(
+            "sendMediaGroup",
             {
                 "chat_id": 1234567890,
                 "media": [
@@ -437,10 +631,11 @@ async def test_send_to(app: App):
             ],
         )
         message = Photo("test.jpg", has_spoiler=True) + Audio("test.ogg")
-        await bot.send_to(
+        sent = await bot.send_to(
             chat_id=1234567890,
             message=message,
         )
+        assert [item.message_id for item in sent] == [1, 2]
         assert isinstance(message[0], Photo)
         assert message[0].file == "test.jpg"
         assert isinstance(message[1], Audio)

@@ -37,6 +37,7 @@ jobs:
           add-paths: |
             nonebot/adapters/telegram/api.py
             nonebot/adapters/telegram/model.py
+            nonebot/adapters/telegram/params.py
           sign-commits: true
           commit-message: ":alien: ${{ steps.generate.outputs.title }}"
           title: ":alien: ${{ steps.generate.outputs.title }}"
