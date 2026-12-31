@@ -31,7 +31,7 @@ await bot.set_my_settings(callback_query_mode="default")
 处理函数可以通过参数类型选择事件范围：
 
 - `BaseMessageEvent` 包含新消息 `MessageEvent` 和编辑消息 `EditedMessageEvent`，都提供 `message` 和 `original_message`。
-- 新消息和编辑消息的 `chat_kind` 表示事件类对应的聊天类别：私聊 `private`、普通群和超级群 `group`、群内论坛话题 `forum_topic`、频道 `channel`。业务消息和访客消息按专属事件类型分发，`chat_kind` 为 `None`。Telegram 原始聊天类型可从 `event.chat.type` 读取。
+- 按聊天场景接收新消息和编辑消息，可用 `PrivateChatEvent`（私聊）、`GroupChatEvent`（群聊）、`ForumTopicEvent`（群内论坛话题）或 `ChannelEvent`（频道）。`ForumTopicEvent` 也属于 `GroupChatEvent`。业务消息和访客消息沿用专属事件类型。
 - `ChatNoticeEvent` 表示带有 `chat` 的顶层通知，例如群成员变动和消息反应。置顶、入群等通过消息传递的服务通知属于 `ServiceMessageEvent`。两者都属于 `NoticeEvent`。
 
 `event.get_user()` 返回触发事件的 `model.User`。以频道身份操作等没有对应用户的场景会返回 `None`，此时 `event.get_user_id()` 仍会抛出 `ValueError`。

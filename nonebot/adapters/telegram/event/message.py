@@ -1,4 +1,4 @@
-from typing import Literal, ClassVar
+from typing import ClassVar
 from typing_extensions import override
 
 from .. import model
@@ -6,23 +6,25 @@ from .base import Event, ChatTarget, GuestTarget
 from .notice import ServiceMessageEvent
 from ..message import Message
 
-ChatKind = Literal["private", "group", "forum_topic", "channel"]
-
 
 class BaseMessageEvent(Event, model.Message):
     """新消息和编辑消息的共同基类。"""
 
     message: Message
     original_message: Message
-    chat_kind: ClassVar[ChatKind | None] = None
-    _subtypes: ClassVar[dict[ChatKind, type["BaseMessageEvent"]]]
+    _subtypes: ClassVar[dict[type["BaseMessageEvent"], type["BaseMessageEvent"]]]
 
     @classmethod
     @override
     def __pydantic_init_subclass__(cls, **kwargs: object) -> None:
         super().__pydantic_init_subclass__(**kwargs)
-        if "chat_kind" in vars(cls) and cls.chat_kind is not None:
-            cls._subtypes[cls.chat_kind] = cls
+        # 组合事件的两个直接基类分别是聊天场景和消息行为。
+        if len(cls.__bases__) == 2:
+            scene, action = cls.__bases__
+            if issubclass(scene, BaseMessageEvent) and issubclass(
+                action, BaseMessageEvent
+            ):
+                action._subtypes[scene] = cls
 
     @override
     def get_user(self) -> model.User | None:
@@ -54,10 +56,16 @@ class BaseMessageEvent(Event, model.Message):
 
         # 只有声明了子类表的消息入口需要分发，业务消息等已有明确类型。
         if "_subtypes" in vars(cls):
-            chat_kind = source.chat.type
-            if chat_kind in ("group", "supergroup"):
-                chat_kind = "forum_topic" if source.is_topic_message else "group"
-            cls = cls._subtypes[chat_kind]
+            match source.chat.type:
+                case "private":
+                    scene = PrivateChatEvent
+                case "group" | "supergroup":
+                    scene = (
+                        ForumTopicEvent if source.is_topic_message else GroupChatEvent
+                    )
+                case "channel":
+                    scene = ChannelEvent
+            cls = cls._subtypes[scene]
         original = Message.from_telegram(source)
         return cls._from_payload(
             source, message=original.copy(), original_message=original
@@ -76,9 +84,25 @@ class BaseMessageEvent(Event, model.Message):
         )
 
 
+class PrivateChatEvent(BaseMessageEvent):
+    """私聊中的新消息和编辑消息。"""
+
+
+class GroupChatEvent(BaseMessageEvent):
+    """群聊中的新消息和编辑消息，包括论坛话题。"""
+
+
+class ForumTopicEvent(GroupChatEvent):
+    """群内论坛话题中的新消息和编辑消息。"""
+
+
+class ChannelEvent(BaseMessageEvent):
+    """频道中的新消息和编辑消息。"""
+
+
 class MessageEvent(BaseMessageEvent):
     _update_field = "message"
-    _subtypes: ClassVar[dict[ChatKind, type[BaseMessageEvent]]] = {}
+    _subtypes: ClassVar[dict[type[BaseMessageEvent], type[BaseMessageEvent]]] = {}
     _type = _name = "message"
     _tome: bool = False
 
@@ -87,23 +111,19 @@ class MessageEvent(BaseMessageEvent):
         return self._tome or self.chat.type == "private"
 
 
-class PrivateMessageEvent(MessageEvent):
-    chat_kind = "private"
+class PrivateMessageEvent(PrivateChatEvent, MessageEvent):
     _name = "message.private"
 
 
-class GroupMessageEvent(MessageEvent):
-    chat_kind = "group"
+class GroupMessageEvent(GroupChatEvent, MessageEvent):
     _name = "message.group"
 
 
-class ForumTopicMessageEvent(GroupMessageEvent):
-    chat_kind = "forum_topic"
+class ForumTopicMessageEvent(ForumTopicEvent, GroupMessageEvent):
     _name = "message.group.forum_topic"
 
 
-class ChannelPostEvent(MessageEvent):
-    chat_kind = "channel"
+class ChannelPostEvent(ChannelEvent, MessageEvent):
     _update_field = "channel_post"
     _name = "message.channel_post"
 
@@ -128,28 +148,24 @@ class GuestMessageEvent(MessageEvent):
 
 class EditedMessageEvent(BaseMessageEvent):
     _update_field = "edited_message"
-    _subtypes: ClassVar[dict[ChatKind, type[BaseMessageEvent]]] = {}
+    _subtypes: ClassVar[dict[type[BaseMessageEvent], type[BaseMessageEvent]]] = {}
     _type = "edit_message"
     _name = "edited_message"
 
 
-class PrivateEditedMessageEvent(EditedMessageEvent):
-    chat_kind = "private"
+class PrivateEditedMessageEvent(PrivateChatEvent, EditedMessageEvent):
     _name = "edited_message.private"
 
 
-class GroupEditedMessageEvent(EditedMessageEvent):
-    chat_kind = "group"
+class GroupEditedMessageEvent(GroupChatEvent, EditedMessageEvent):
     _name = "edited_message.group"
 
 
-class ForumTopicEditedMessageEvent(GroupEditedMessageEvent):
-    chat_kind = "forum_topic"
+class ForumTopicEditedMessageEvent(ForumTopicEvent, GroupEditedMessageEvent):
     _name = "edited_message.group.forum_topic"
 
 
-class EditedChannelPostEvent(EditedMessageEvent):
-    chat_kind = "channel"
+class EditedChannelPostEvent(ChannelEvent, EditedMessageEvent):
     _update_field = "edited_channel_post"
     _name = "edited_message.channel_post"
 
