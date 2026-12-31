@@ -87,10 +87,6 @@ from .model import (
 _type_adapter = cache(TypeAdapter)
 
 
-def _exclude_none(**params: object) -> dict[str, object]:
-    return {k: v for k, v in params.items() if v is not None}
-
-
 class API(BaseBot):
     async def get_updates(
         self,
@@ -101,15 +97,16 @@ class API(BaseBot):
         allowed_updates: list[str] | None = None,
     ) -> list[Update]:
         """https://core.telegram.org/bots/api#getupdates"""
-        response = await self.call_api(
-            "getUpdates",
-            **_exclude_none(
-                offset=offset,
-                limit=limit,
-                timeout=timeout,
-                allowed_updates=allowed_updates,
-            ),
-        )
+        params: dict[str, object] = {}
+        if offset is not None:
+            params["offset"] = offset
+        if limit is not None:
+            params["limit"] = limit
+        if timeout is not None:
+            params["timeout"] = timeout
+        if allowed_updates is not None:
+            params["allowed_updates"] = allowed_updates
+        response = await self.call_api("getUpdates", **params)
         return _type_adapter(list[Update]).validate_python(response)
 
     async def set_webhook(
@@ -124,18 +121,20 @@ class API(BaseBot):
         secret_token: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setwebhook"""
-        response = await self.call_api(
-            "setWebhook",
-            **_exclude_none(
-                url=url,
-                certificate=certificate,
-                ip_address=ip_address,
-                max_connections=max_connections,
-                allowed_updates=allowed_updates,
-                drop_pending_updates=drop_pending_updates,
-                secret_token=secret_token,
-            ),
-        )
+        params: dict[str, object] = {"url": url}
+        if certificate is not None:
+            params["certificate"] = certificate
+        if ip_address is not None:
+            params["ip_address"] = ip_address
+        if max_connections is not None:
+            params["max_connections"] = max_connections
+        if allowed_updates is not None:
+            params["allowed_updates"] = allowed_updates
+        if drop_pending_updates is not None:
+            params["drop_pending_updates"] = drop_pending_updates
+        if secret_token is not None:
+            params["secret_token"] = secret_token
+        response = await self.call_api("setWebhook", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def delete_webhook(
@@ -144,9 +143,10 @@ class API(BaseBot):
         drop_pending_updates: bool | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#deletewebhook"""
-        response = await self.call_api(
-            "deleteWebhook", **_exclude_none(drop_pending_updates=drop_pending_updates)
-        )
+        params: dict[str, object] = {}
+        if drop_pending_updates is not None:
+            params["drop_pending_updates"] = drop_pending_updates
+        response = await self.call_api("deleteWebhook", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def get_webhook_info(self) -> WebhookInfo:
@@ -194,27 +194,38 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendmessage"""
-        response = await self.call_api(
-            "sendMessage",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                ephemeral_message_parameters=ephemeral_message_parameters,
-                text=text,
-                parse_mode=parse_mode,
-                entities=entities,
-                link_preview_options=link_preview_options,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"text": text}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if ephemeral_message_parameters is not None:
+            params["ephemeral_message_parameters"] = ephemeral_message_parameters
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if entities is not None:
+            params["entities"] = entities
+        if link_preview_options is not None:
+            params["link_preview_options"] = link_preview_options
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendMessage", **params)
         return Message.model_validate(response)
 
     async def forward_message(
@@ -232,21 +243,26 @@ class API(BaseBot):
         message_id: int,
     ) -> Message:
         """https://core.telegram.org/bots/api#forwardmessage"""
-        response = await self.call_api(
-            "forwardMessage",
-            **_exclude_none(
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                from_chat_id=from_chat_id,
-                video_start_timestamp=video_start_timestamp,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                message_id=message_id,
-            ),
-        )
+        params: dict[str, object] = {
+            "chat_id": chat_id,
+            "from_chat_id": from_chat_id,
+            "message_id": message_id,
+        }
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if video_start_timestamp is not None:
+            params["video_start_timestamp"] = video_start_timestamp
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        response = await self.call_api("forwardMessage", **params)
         return Message.model_validate(response)
 
     async def forward_messages(
@@ -261,18 +277,20 @@ class API(BaseBot):
         protect_content: bool | None = None,
     ) -> list[MessageId]:
         """https://core.telegram.org/bots/api#forwardmessages"""
-        response = await self.call_api(
-            "forwardMessages",
-            **_exclude_none(
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                from_chat_id=from_chat_id,
-                message_ids=message_ids,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-            ),
-        )
+        params: dict[str, object] = {
+            "chat_id": chat_id,
+            "from_chat_id": from_chat_id,
+            "message_ids": message_ids,
+        }
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        response = await self.call_api("forwardMessages", **params)
         return _type_adapter(list[MessageId]).validate_python(response)
 
     async def copy_message(
@@ -301,28 +319,40 @@ class API(BaseBot):
         | None = None,
     ) -> MessageId:
         """https://core.telegram.org/bots/api#copymessage"""
-        response = await self.call_api(
-            "copyMessage",
-            **_exclude_none(
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                from_chat_id=from_chat_id,
-                message_id=message_id,
-                video_start_timestamp=video_start_timestamp,
-                caption=caption,
-                parse_mode=parse_mode,
-                caption_entities=caption_entities,
-                show_caption_above_media=show_caption_above_media,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {
+            "chat_id": chat_id,
+            "from_chat_id": from_chat_id,
+            "message_id": message_id,
+        }
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if video_start_timestamp is not None:
+            params["video_start_timestamp"] = video_start_timestamp
+        if caption is not None:
+            params["caption"] = caption
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if caption_entities is not None:
+            params["caption_entities"] = caption_entities
+        if show_caption_above_media is not None:
+            params["show_caption_above_media"] = show_caption_above_media
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("copyMessage", **params)
         return MessageId.model_validate(response)
 
     async def copy_messages(
@@ -338,19 +368,22 @@ class API(BaseBot):
         remove_caption: bool | None = None,
     ) -> list[MessageId]:
         """https://core.telegram.org/bots/api#copymessages"""
-        response = await self.call_api(
-            "copyMessages",
-            **_exclude_none(
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                from_chat_id=from_chat_id,
-                message_ids=message_ids,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                remove_caption=remove_caption,
-            ),
-        )
+        params: dict[str, object] = {
+            "chat_id": chat_id,
+            "from_chat_id": from_chat_id,
+            "message_ids": message_ids,
+        }
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if remove_caption is not None:
+            params["remove_caption"] = remove_caption
+        response = await self.call_api("copyMessages", **params)
         return _type_adapter(list[MessageId]).validate_python(response)
 
     async def send_photo(
@@ -380,29 +413,42 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendphoto"""
-        response = await self.call_api(
-            "sendPhoto",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                ephemeral_message_parameters=ephemeral_message_parameters,
-                photo=photo,
-                caption=caption,
-                parse_mode=parse_mode,
-                caption_entities=caption_entities,
-                show_caption_above_media=show_caption_above_media,
-                has_spoiler=has_spoiler,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"photo": photo}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if ephemeral_message_parameters is not None:
+            params["ephemeral_message_parameters"] = ephemeral_message_parameters
+        if caption is not None:
+            params["caption"] = caption
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if caption_entities is not None:
+            params["caption_entities"] = caption_entities
+        if show_caption_above_media is not None:
+            params["show_caption_above_media"] = show_caption_above_media
+        if has_spoiler is not None:
+            params["has_spoiler"] = has_spoiler
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendPhoto", **params)
         return Message.model_validate(response)
 
     async def send_live_photo(
@@ -433,30 +479,42 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendlivephoto"""
-        response = await self.call_api(
-            "sendLivePhoto",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                ephemeral_message_parameters=ephemeral_message_parameters,
-                live_photo=live_photo,
-                photo=photo,
-                caption=caption,
-                parse_mode=parse_mode,
-                caption_entities=caption_entities,
-                show_caption_above_media=show_caption_above_media,
-                has_spoiler=has_spoiler,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"live_photo": live_photo, "photo": photo}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if ephemeral_message_parameters is not None:
+            params["ephemeral_message_parameters"] = ephemeral_message_parameters
+        if caption is not None:
+            params["caption"] = caption
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if caption_entities is not None:
+            params["caption_entities"] = caption_entities
+        if show_caption_above_media is not None:
+            params["show_caption_above_media"] = show_caption_above_media
+        if has_spoiler is not None:
+            params["has_spoiler"] = has_spoiler
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendLivePhoto", **params)
         return Message.model_validate(response)
 
     async def send_audio(
@@ -488,31 +546,46 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendaudio"""
-        response = await self.call_api(
-            "sendAudio",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                ephemeral_message_parameters=ephemeral_message_parameters,
-                audio=audio,
-                caption=caption,
-                parse_mode=parse_mode,
-                caption_entities=caption_entities,
-                duration=duration,
-                performer=performer,
-                title=title,
-                thumbnail=thumbnail,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"audio": audio}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if ephemeral_message_parameters is not None:
+            params["ephemeral_message_parameters"] = ephemeral_message_parameters
+        if caption is not None:
+            params["caption"] = caption
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if caption_entities is not None:
+            params["caption_entities"] = caption_entities
+        if duration is not None:
+            params["duration"] = duration
+        if performer is not None:
+            params["performer"] = performer
+        if title is not None:
+            params["title"] = title
+        if thumbnail is not None:
+            params["thumbnail"] = thumbnail
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendAudio", **params)
         return Message.model_validate(response)
 
     async def send_document(
@@ -542,29 +615,42 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#senddocument"""
-        response = await self.call_api(
-            "sendDocument",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                ephemeral_message_parameters=ephemeral_message_parameters,
-                document=document,
-                thumbnail=thumbnail,
-                caption=caption,
-                parse_mode=parse_mode,
-                caption_entities=caption_entities,
-                disable_content_type_detection=disable_content_type_detection,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"document": document}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if ephemeral_message_parameters is not None:
+            params["ephemeral_message_parameters"] = ephemeral_message_parameters
+        if thumbnail is not None:
+            params["thumbnail"] = thumbnail
+        if caption is not None:
+            params["caption"] = caption
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if caption_entities is not None:
+            params["caption_entities"] = caption_entities
+        if disable_content_type_detection is not None:
+            params["disable_content_type_detection"] = disable_content_type_detection
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendDocument", **params)
         return Message.model_validate(response)
 
     async def send_video(
@@ -601,36 +687,56 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendvideo"""
-        response = await self.call_api(
-            "sendVideo",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                ephemeral_message_parameters=ephemeral_message_parameters,
-                video=video,
-                duration=duration,
-                width=width,
-                height=height,
-                thumbnail=thumbnail,
-                cover=cover,
-                start_timestamp=start_timestamp,
-                caption=caption,
-                parse_mode=parse_mode,
-                caption_entities=caption_entities,
-                show_caption_above_media=show_caption_above_media,
-                has_spoiler=has_spoiler,
-                supports_streaming=supports_streaming,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"video": video}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if ephemeral_message_parameters is not None:
+            params["ephemeral_message_parameters"] = ephemeral_message_parameters
+        if duration is not None:
+            params["duration"] = duration
+        if width is not None:
+            params["width"] = width
+        if height is not None:
+            params["height"] = height
+        if thumbnail is not None:
+            params["thumbnail"] = thumbnail
+        if cover is not None:
+            params["cover"] = cover
+        if start_timestamp is not None:
+            params["start_timestamp"] = start_timestamp
+        if caption is not None:
+            params["caption"] = caption
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if caption_entities is not None:
+            params["caption_entities"] = caption_entities
+        if show_caption_above_media is not None:
+            params["show_caption_above_media"] = show_caption_above_media
+        if has_spoiler is not None:
+            params["has_spoiler"] = has_spoiler
+        if supports_streaming is not None:
+            params["supports_streaming"] = supports_streaming
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendVideo", **params)
         return Message.model_validate(response)
 
     async def send_animation(
@@ -664,33 +770,50 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendanimation"""
-        response = await self.call_api(
-            "sendAnimation",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                ephemeral_message_parameters=ephemeral_message_parameters,
-                animation=animation,
-                duration=duration,
-                width=width,
-                height=height,
-                thumbnail=thumbnail,
-                caption=caption,
-                parse_mode=parse_mode,
-                caption_entities=caption_entities,
-                show_caption_above_media=show_caption_above_media,
-                has_spoiler=has_spoiler,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"animation": animation}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if ephemeral_message_parameters is not None:
+            params["ephemeral_message_parameters"] = ephemeral_message_parameters
+        if duration is not None:
+            params["duration"] = duration
+        if width is not None:
+            params["width"] = width
+        if height is not None:
+            params["height"] = height
+        if thumbnail is not None:
+            params["thumbnail"] = thumbnail
+        if caption is not None:
+            params["caption"] = caption
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if caption_entities is not None:
+            params["caption_entities"] = caption_entities
+        if show_caption_above_media is not None:
+            params["show_caption_above_media"] = show_caption_above_media
+        if has_spoiler is not None:
+            params["has_spoiler"] = has_spoiler
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendAnimation", **params)
         return Message.model_validate(response)
 
     async def send_voice(
@@ -719,28 +842,40 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendvoice"""
-        response = await self.call_api(
-            "sendVoice",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                ephemeral_message_parameters=ephemeral_message_parameters,
-                voice=voice,
-                caption=caption,
-                parse_mode=parse_mode,
-                caption_entities=caption_entities,
-                duration=duration,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"voice": voice}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if ephemeral_message_parameters is not None:
+            params["ephemeral_message_parameters"] = ephemeral_message_parameters
+        if caption is not None:
+            params["caption"] = caption
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if caption_entities is not None:
+            params["caption_entities"] = caption_entities
+        if duration is not None:
+            params["duration"] = duration
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendVoice", **params)
         return Message.model_validate(response)
 
     async def send_video_note(
@@ -768,27 +903,38 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendvideonote"""
-        response = await self.call_api(
-            "sendVideoNote",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                ephemeral_message_parameters=ephemeral_message_parameters,
-                video_note=video_note,
-                duration=duration,
-                length=length,
-                thumbnail=thumbnail,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"video_note": video_note}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if ephemeral_message_parameters is not None:
+            params["ephemeral_message_parameters"] = ephemeral_message_parameters
+        if duration is not None:
+            params["duration"] = duration
+        if length is not None:
+            params["length"] = length
+        if thumbnail is not None:
+            params["thumbnail"] = thumbnail
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendVideoNote", **params)
         return Message.model_validate(response)
 
     async def send_widget(
@@ -819,30 +965,42 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendwidget"""
-        response = await self.call_api(
-            "sendWidget",
-            **_exclude_none(
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                html=html,
-                width=width,
-                height=height,
-                public_data=public_data,
-                chat_data=chat_data,
-                caption=caption,
-                parse_mode=parse_mode,
-                caption_entities=caption_entities,
-                show_caption_above_media=show_caption_above_media,
-                allow_queries=allow_queries,
-                is_shared=is_shared,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "html": html}
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if width is not None:
+            params["width"] = width
+        if height is not None:
+            params["height"] = height
+        if public_data is not None:
+            params["public_data"] = public_data
+        if chat_data is not None:
+            params["chat_data"] = chat_data
+        if caption is not None:
+            params["caption"] = caption
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if caption_entities is not None:
+            params["caption_entities"] = caption_entities
+        if show_caption_above_media is not None:
+            params["show_caption_above_media"] = show_caption_above_media
+        if allow_queries is not None:
+            params["allow_queries"] = allow_queries
+        if is_shared is not None:
+            params["is_shared"] = is_shared
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendWidget", **params)
         return Message.model_validate(response)
 
     async def send_shared_widget(
@@ -868,25 +1026,32 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendsharedwidget"""
-        response = await self.call_api(
-            "sendSharedWidget",
-            **_exclude_none(
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                widget_id=widget_id,
-                chat_data=chat_data,
-                caption=caption,
-                parse_mode=parse_mode,
-                caption_entities=caption_entities,
-                show_caption_above_media=show_caption_above_media,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "widget_id": widget_id}
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if chat_data is not None:
+            params["chat_data"] = chat_data
+        if caption is not None:
+            params["caption"] = caption
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if caption_entities is not None:
+            params["caption_entities"] = caption_entities
+        if show_caption_above_media is not None:
+            params["show_caption_above_media"] = show_caption_above_media
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendSharedWidget", **params)
         return Message.model_validate(response)
 
     async def send_paid_media(
@@ -915,28 +1080,40 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendpaidmedia"""
-        response = await self.call_api(
-            "sendPaidMedia",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                star_count=star_count,
-                media=media,
-                payload=payload,
-                caption=caption,
-                parse_mode=parse_mode,
-                caption_entities=caption_entities,
-                show_caption_above_media=show_caption_above_media,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {
+            "chat_id": chat_id,
+            "star_count": star_count,
+            "media": media,
+        }
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if payload is not None:
+            params["payload"] = payload
+        if caption is not None:
+            params["caption"] = caption
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if caption_entities is not None:
+            params["caption_entities"] = caption_entities
+        if show_caption_above_media is not None:
+            params["show_caption_above_media"] = show_caption_above_media
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendPaidMedia", **params)
         return Message.model_validate(response)
 
     async def send_media_group(
@@ -960,21 +1137,24 @@ class API(BaseBot):
         reply_parameters: ReplyParameters | None = None,
     ) -> list[Message]:
         """https://core.telegram.org/bots/api#sendmediagroup"""
-        response = await self.call_api(
-            "sendMediaGroup",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                media=media,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                reply_parameters=reply_parameters,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "media": media}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        response = await self.call_api("sendMediaGroup", **params)
         return _type_adapter(list[Message]).validate_python(response)
 
     async def send_location(
@@ -1004,29 +1184,40 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendlocation"""
-        response = await self.call_api(
-            "sendLocation",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                ephemeral_message_parameters=ephemeral_message_parameters,
-                latitude=latitude,
-                longitude=longitude,
-                horizontal_accuracy=horizontal_accuracy,
-                live_period=live_period,
-                heading=heading,
-                proximity_alert_radius=proximity_alert_radius,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"latitude": latitude, "longitude": longitude}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if ephemeral_message_parameters is not None:
+            params["ephemeral_message_parameters"] = ephemeral_message_parameters
+        if horizontal_accuracy is not None:
+            params["horizontal_accuracy"] = horizontal_accuracy
+        if live_period is not None:
+            params["live_period"] = live_period
+        if heading is not None:
+            params["heading"] = heading
+        if proximity_alert_radius is not None:
+            params["proximity_alert_radius"] = proximity_alert_radius
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendLocation", **params)
         return Message.model_validate(response)
 
     async def send_venue(
@@ -1058,31 +1249,45 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendvenue"""
-        response = await self.call_api(
-            "sendVenue",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                ephemeral_message_parameters=ephemeral_message_parameters,
-                latitude=latitude,
-                longitude=longitude,
-                title=title,
-                address=address,
-                foursquare_id=foursquare_id,
-                foursquare_type=foursquare_type,
-                google_place_id=google_place_id,
-                google_place_type=google_place_type,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {
+            "latitude": latitude,
+            "longitude": longitude,
+            "title": title,
+            "address": address,
+        }
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if ephemeral_message_parameters is not None:
+            params["ephemeral_message_parameters"] = ephemeral_message_parameters
+        if foursquare_id is not None:
+            params["foursquare_id"] = foursquare_id
+        if foursquare_type is not None:
+            params["foursquare_type"] = foursquare_type
+        if google_place_id is not None:
+            params["google_place_id"] = google_place_id
+        if google_place_type is not None:
+            params["google_place_type"] = google_place_type
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendVenue", **params)
         return Message.model_validate(response)
 
     async def send_contact(
@@ -1110,27 +1315,39 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendcontact"""
-        response = await self.call_api(
-            "sendContact",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                ephemeral_message_parameters=ephemeral_message_parameters,
-                phone_number=phone_number,
-                first_name=first_name,
-                last_name=last_name,
-                vcard=vcard,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {
+            "phone_number": phone_number,
+            "first_name": first_name,
+        }
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if ephemeral_message_parameters is not None:
+            params["ephemeral_message_parameters"] = ephemeral_message_parameters
+        if last_name is not None:
+            params["last_name"] = last_name
+        if vcard is not None:
+            params["vcard"] = vcard
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendContact", **params)
         return Message.model_validate(response)
 
     async def send_poll(
@@ -1176,45 +1393,74 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendpoll"""
-        response = await self.call_api(
-            "sendPoll",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                question=question,
-                question_parse_mode=question_parse_mode,
-                question_entities=question_entities,
-                options=options,
-                is_anonymous=is_anonymous,
-                type=type,
-                allows_multiple_answers=allows_multiple_answers,
-                allows_revoting=allows_revoting,
-                shuffle_options=shuffle_options,
-                allow_adding_options=allow_adding_options,
-                hide_results_until_closes=hide_results_until_closes,
-                members_only=members_only,
-                country_codes=country_codes,
-                correct_option_ids=correct_option_ids,
-                explanation=explanation,
-                explanation_parse_mode=explanation_parse_mode,
-                explanation_entities=explanation_entities,
-                explanation_media=explanation_media,
-                open_period=open_period,
-                close_date=close_date,
-                is_closed=is_closed,
-                description=description,
-                description_parse_mode=description_parse_mode,
-                description_entities=description_entities,
-                media=media,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {
+            "chat_id": chat_id,
+            "question": question,
+            "options": options,
+        }
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if question_parse_mode is not None:
+            params["question_parse_mode"] = question_parse_mode
+        if question_entities is not None:
+            params["question_entities"] = question_entities
+        if is_anonymous is not None:
+            params["is_anonymous"] = is_anonymous
+        if type is not None:
+            params["type"] = type
+        if allows_multiple_answers is not None:
+            params["allows_multiple_answers"] = allows_multiple_answers
+        if allows_revoting is not None:
+            params["allows_revoting"] = allows_revoting
+        if shuffle_options is not None:
+            params["shuffle_options"] = shuffle_options
+        if allow_adding_options is not None:
+            params["allow_adding_options"] = allow_adding_options
+        if hide_results_until_closes is not None:
+            params["hide_results_until_closes"] = hide_results_until_closes
+        if members_only is not None:
+            params["members_only"] = members_only
+        if country_codes is not None:
+            params["country_codes"] = country_codes
+        if correct_option_ids is not None:
+            params["correct_option_ids"] = correct_option_ids
+        if explanation is not None:
+            params["explanation"] = explanation
+        if explanation_parse_mode is not None:
+            params["explanation_parse_mode"] = explanation_parse_mode
+        if explanation_entities is not None:
+            params["explanation_entities"] = explanation_entities
+        if explanation_media is not None:
+            params["explanation_media"] = explanation_media
+        if open_period is not None:
+            params["open_period"] = open_period
+        if close_date is not None:
+            params["close_date"] = close_date
+        if is_closed is not None:
+            params["is_closed"] = is_closed
+        if description is not None:
+            params["description"] = description
+        if description_parse_mode is not None:
+            params["description_parse_mode"] = description_parse_mode
+        if description_entities is not None:
+            params["description_entities"] = description_entities
+        if media is not None:
+            params["media"] = media
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendPoll", **params)
         return Message.model_validate(response)
 
     async def send_checklist(
@@ -1230,19 +1476,22 @@ class API(BaseBot):
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendchecklist"""
-        response = await self.call_api(
-            "sendChecklist",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                checklist=checklist,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                message_effect_id=message_effect_id,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {
+            "business_connection_id": business_connection_id,
+            "chat_id": chat_id,
+            "checklist": checklist,
+        }
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendChecklist", **params)
         return Message.model_validate(response)
 
     async def send_dice(
@@ -1266,23 +1515,30 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#senddice"""
-        response = await self.call_api(
-            "sendDice",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                emoji=emoji,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if emoji is not None:
+            params["emoji"] = emoji
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendDice", **params)
         return Message.model_validate(response)
 
     async def send_message_draft(
@@ -1298,19 +1554,20 @@ class API(BaseBot):
         keep_on_stop: bool | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#sendmessagedraft"""
-        response = await self.call_api(
-            "sendMessageDraft",
-            **_exclude_none(
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                draft_id=draft_id,
-                text=text,
-                parse_mode=parse_mode,
-                entities=entities,
-                can_stop=can_stop,
-                keep_on_stop=keep_on_stop,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "draft_id": draft_id}
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if text is not None:
+            params["text"] = text
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if entities is not None:
+            params["entities"] = entities
+        if can_stop is not None:
+            params["can_stop"] = can_stop
+        if keep_on_stop is not None:
+            params["keep_on_stop"] = keep_on_stop
+        response = await self.call_api("sendMessageDraft", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def send_chat_action(
@@ -1322,15 +1579,12 @@ class API(BaseBot):
         action: ChatActionType,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#sendchataction"""
-        response = await self.call_api(
-            "sendChatAction",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                action=action,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "action": action}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        response = await self.call_api("sendChatAction", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def set_message_reaction(
@@ -1342,12 +1596,12 @@ class API(BaseBot):
         is_big: bool | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setmessagereaction"""
-        response = await self.call_api(
-            "setMessageReaction",
-            **_exclude_none(
-                chat_id=chat_id, message_id=message_id, reaction=reaction, is_big=is_big
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "message_id": message_id}
+        if reaction is not None:
+            params["reaction"] = reaction
+        if is_big is not None:
+            params["is_big"] = is_big
+        response = await self.call_api("setMessageReaction", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def get_user_profile_photos(
@@ -1358,10 +1612,12 @@ class API(BaseBot):
         limit: int | None = None,
     ) -> UserProfilePhotos:
         """https://core.telegram.org/bots/api#getuserprofilephotos"""
-        response = await self.call_api(
-            "getUserProfilePhotos",
-            **_exclude_none(user_id=user_id, offset=offset, limit=limit),
-        )
+        params: dict[str, object] = {"user_id": user_id}
+        if offset is not None:
+            params["offset"] = offset
+        if limit is not None:
+            params["limit"] = limit
+        response = await self.call_api("getUserProfilePhotos", **params)
         return UserProfilePhotos.model_validate(response)
 
     async def get_user_profile_audios(
@@ -1372,10 +1628,12 @@ class API(BaseBot):
         limit: int | None = None,
     ) -> UserProfileAudios:
         """https://core.telegram.org/bots/api#getuserprofileaudios"""
-        response = await self.call_api(
-            "getUserProfileAudios",
-            **_exclude_none(user_id=user_id, offset=offset, limit=limit),
-        )
+        params: dict[str, object] = {"user_id": user_id}
+        if offset is not None:
+            params["offset"] = offset
+        if limit is not None:
+            params["limit"] = limit
+        response = await self.call_api("getUserProfileAudios", **params)
         return UserProfileAudios.model_validate(response)
 
     async def set_user_emoji_status(
@@ -1386,14 +1644,12 @@ class API(BaseBot):
         emoji_status_expiration_date: int | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setuseremojistatus"""
-        response = await self.call_api(
-            "setUserEmojiStatus",
-            **_exclude_none(
-                user_id=user_id,
-                emoji_status_custom_emoji_id=emoji_status_custom_emoji_id,
-                emoji_status_expiration_date=emoji_status_expiration_date,
-            ),
-        )
+        params: dict[str, object] = {"user_id": user_id}
+        if emoji_status_custom_emoji_id is not None:
+            params["emoji_status_custom_emoji_id"] = emoji_status_custom_emoji_id
+        if emoji_status_expiration_date is not None:
+            params["emoji_status_expiration_date"] = emoji_status_expiration_date
+        response = await self.call_api("setUserEmojiStatus", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def get_file(
@@ -1414,15 +1670,12 @@ class API(BaseBot):
         revoke_messages: bool | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#banchatmember"""
-        response = await self.call_api(
-            "banChatMember",
-            **_exclude_none(
-                chat_id=chat_id,
-                user_id=user_id,
-                until_date=until_date,
-                revoke_messages=revoke_messages,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "user_id": user_id}
+        if until_date is not None:
+            params["until_date"] = until_date
+        if revoke_messages is not None:
+            params["revoke_messages"] = revoke_messages
+        response = await self.call_api("banChatMember", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def unban_chat_member(
@@ -1433,12 +1686,10 @@ class API(BaseBot):
         only_if_banned: bool | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#unbanchatmember"""
-        response = await self.call_api(
-            "unbanChatMember",
-            **_exclude_none(
-                chat_id=chat_id, user_id=user_id, only_if_banned=only_if_banned
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "user_id": user_id}
+        if only_if_banned is not None:
+            params["only_if_banned"] = only_if_banned
+        response = await self.call_api("unbanChatMember", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def restrict_chat_member(
@@ -1451,16 +1702,18 @@ class API(BaseBot):
         until_date: int | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#restrictchatmember"""
-        response = await self.call_api(
-            "restrictChatMember",
-            **_exclude_none(
-                chat_id=chat_id,
-                user_id=user_id,
-                permissions=permissions,
-                use_independent_chat_permissions=use_independent_chat_permissions,
-                until_date=until_date,
-            ),
-        )
+        params: dict[str, object] = {
+            "chat_id": chat_id,
+            "user_id": user_id,
+            "permissions": permissions,
+        }
+        if use_independent_chat_permissions is not None:
+            params["use_independent_chat_permissions"] = (
+                use_independent_chat_permissions
+            )
+        if until_date is not None:
+            params["until_date"] = until_date
+        response = await self.call_api("restrictChatMember", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def promote_chat_member(
@@ -1488,31 +1741,44 @@ class API(BaseBot):
         can_send_welcome_messages: bool | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#promotechatmember"""
-        response = await self.call_api(
-            "promoteChatMember",
-            **_exclude_none(
-                chat_id=chat_id,
-                user_id=user_id,
-                is_anonymous=is_anonymous,
-                can_manage_chat=can_manage_chat,
-                can_delete_messages=can_delete_messages,
-                can_manage_video_chats=can_manage_video_chats,
-                can_restrict_members=can_restrict_members,
-                can_promote_members=can_promote_members,
-                can_change_info=can_change_info,
-                can_invite_users=can_invite_users,
-                can_post_stories=can_post_stories,
-                can_edit_stories=can_edit_stories,
-                can_delete_stories=can_delete_stories,
-                can_post_messages=can_post_messages,
-                can_edit_messages=can_edit_messages,
-                can_pin_messages=can_pin_messages,
-                can_manage_topics=can_manage_topics,
-                can_manage_direct_messages=can_manage_direct_messages,
-                can_manage_tags=can_manage_tags,
-                can_send_welcome_messages=can_send_welcome_messages,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "user_id": user_id}
+        if is_anonymous is not None:
+            params["is_anonymous"] = is_anonymous
+        if can_manage_chat is not None:
+            params["can_manage_chat"] = can_manage_chat
+        if can_delete_messages is not None:
+            params["can_delete_messages"] = can_delete_messages
+        if can_manage_video_chats is not None:
+            params["can_manage_video_chats"] = can_manage_video_chats
+        if can_restrict_members is not None:
+            params["can_restrict_members"] = can_restrict_members
+        if can_promote_members is not None:
+            params["can_promote_members"] = can_promote_members
+        if can_change_info is not None:
+            params["can_change_info"] = can_change_info
+        if can_invite_users is not None:
+            params["can_invite_users"] = can_invite_users
+        if can_post_stories is not None:
+            params["can_post_stories"] = can_post_stories
+        if can_edit_stories is not None:
+            params["can_edit_stories"] = can_edit_stories
+        if can_delete_stories is not None:
+            params["can_delete_stories"] = can_delete_stories
+        if can_post_messages is not None:
+            params["can_post_messages"] = can_post_messages
+        if can_edit_messages is not None:
+            params["can_edit_messages"] = can_edit_messages
+        if can_pin_messages is not None:
+            params["can_pin_messages"] = can_pin_messages
+        if can_manage_topics is not None:
+            params["can_manage_topics"] = can_manage_topics
+        if can_manage_direct_messages is not None:
+            params["can_manage_direct_messages"] = can_manage_direct_messages
+        if can_manage_tags is not None:
+            params["can_manage_tags"] = can_manage_tags
+        if can_send_welcome_messages is not None:
+            params["can_send_welcome_messages"] = can_send_welcome_messages
+        response = await self.call_api("promoteChatMember", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def set_chat_administrator_custom_title(
@@ -1539,10 +1805,10 @@ class API(BaseBot):
         tag: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setchatmembertag"""
-        response = await self.call_api(
-            "setChatMemberTag",
-            **_exclude_none(chat_id=chat_id, user_id=user_id, tag=tag),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "user_id": user_id}
+        if tag is not None:
+            params["tag"] = tag
+        response = await self.call_api("setChatMemberTag", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def ban_chat_sender_chat(
@@ -1577,14 +1843,12 @@ class API(BaseBot):
         use_independent_chat_permissions: bool | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setchatpermissions"""
-        response = await self.call_api(
-            "setChatPermissions",
-            **_exclude_none(
-                chat_id=chat_id,
-                permissions=permissions,
-                use_independent_chat_permissions=use_independent_chat_permissions,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "permissions": permissions}
+        if use_independent_chat_permissions is not None:
+            params["use_independent_chat_permissions"] = (
+                use_independent_chat_permissions
+            )
+        response = await self.call_api("setChatPermissions", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def export_chat_invite_link(
@@ -1606,16 +1870,16 @@ class API(BaseBot):
         creates_join_request: bool | None = None,
     ) -> ChatInviteLink:
         """https://core.telegram.org/bots/api#createchatinvitelink"""
-        response = await self.call_api(
-            "createChatInviteLink",
-            **_exclude_none(
-                chat_id=chat_id,
-                name=name,
-                expire_date=expire_date,
-                member_limit=member_limit,
-                creates_join_request=creates_join_request,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id}
+        if name is not None:
+            params["name"] = name
+        if expire_date is not None:
+            params["expire_date"] = expire_date
+        if member_limit is not None:
+            params["member_limit"] = member_limit
+        if creates_join_request is not None:
+            params["creates_join_request"] = creates_join_request
+        response = await self.call_api("createChatInviteLink", **params)
         return ChatInviteLink.model_validate(response)
 
     async def edit_chat_invite_link(
@@ -1629,17 +1893,16 @@ class API(BaseBot):
         creates_join_request: bool | None = None,
     ) -> ChatInviteLink:
         """https://core.telegram.org/bots/api#editchatinvitelink"""
-        response = await self.call_api(
-            "editChatInviteLink",
-            **_exclude_none(
-                chat_id=chat_id,
-                invite_link=invite_link,
-                name=name,
-                expire_date=expire_date,
-                member_limit=member_limit,
-                creates_join_request=creates_join_request,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "invite_link": invite_link}
+        if name is not None:
+            params["name"] = name
+        if expire_date is not None:
+            params["expire_date"] = expire_date
+        if member_limit is not None:
+            params["member_limit"] = member_limit
+        if creates_join_request is not None:
+            params["creates_join_request"] = creates_join_request
+        response = await self.call_api("editChatInviteLink", **params)
         return ChatInviteLink.model_validate(response)
 
     async def create_chat_subscription_invite_link(
@@ -1651,15 +1914,14 @@ class API(BaseBot):
         subscription_price: int,
     ) -> ChatInviteLink:
         """https://core.telegram.org/bots/api#createchatsubscriptioninvitelink"""
-        response = await self.call_api(
-            "createChatSubscriptionInviteLink",
-            **_exclude_none(
-                chat_id=chat_id,
-                name=name,
-                subscription_period=subscription_period,
-                subscription_price=subscription_price,
-            ),
-        )
+        params: dict[str, object] = {
+            "chat_id": chat_id,
+            "subscription_period": subscription_period,
+            "subscription_price": subscription_price,
+        }
+        if name is not None:
+            params["name"] = name
+        response = await self.call_api("createChatSubscriptionInviteLink", **params)
         return ChatInviteLink.model_validate(response)
 
     async def edit_chat_subscription_invite_link(
@@ -1670,10 +1932,10 @@ class API(BaseBot):
         name: str | None = None,
     ) -> ChatInviteLink:
         """https://core.telegram.org/bots/api#editchatsubscriptioninvitelink"""
-        response = await self.call_api(
-            "editChatSubscriptionInviteLink",
-            **_exclude_none(chat_id=chat_id, invite_link=invite_link, name=name),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "invite_link": invite_link}
+        if name is not None:
+            params["name"] = name
+        response = await self.call_api("editChatSubscriptionInviteLink", **params)
         return ChatInviteLink.model_validate(response)
 
     async def revoke_chat_invite_link(
@@ -1776,10 +2038,10 @@ class API(BaseBot):
         description: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setchatdescription"""
-        response = await self.call_api(
-            "setChatDescription",
-            **_exclude_none(chat_id=chat_id, description=description),
-        )
+        params: dict[str, object] = {"chat_id": chat_id}
+        if description is not None:
+            params["description"] = description
+        response = await self.call_api("setChatDescription", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def pin_chat_message(
@@ -1791,15 +2053,12 @@ class API(BaseBot):
         disable_notification: bool | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#pinchatmessage"""
-        response = await self.call_api(
-            "pinChatMessage",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_id=message_id,
-                disable_notification=disable_notification,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "message_id": message_id}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        response = await self.call_api("pinChatMessage", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def unpin_chat_message(
@@ -1810,14 +2069,12 @@ class API(BaseBot):
         message_id: int | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#unpinchatmessage"""
-        response = await self.call_api(
-            "unpinChatMessage",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_id=message_id,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if message_id is not None:
+            params["message_id"] = message_id
+        response = await self.call_api("unpinChatMessage", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def unpin_all_chat_messages(
@@ -1854,10 +2111,10 @@ class API(BaseBot):
         return_bots: bool | None = None,
     ) -> list[ChatMember]:
         """https://core.telegram.org/bots/api#getchatadministrators"""
-        response = await self.call_api(
-            "getChatAdministrators",
-            **_exclude_none(chat_id=chat_id, return_bots=return_bots),
-        )
+        params: dict[str, object] = {"chat_id": chat_id}
+        if return_bots is not None:
+            params["return_bots"] = return_bots
+        response = await self.call_api("getChatAdministrators", **params)
         return _type_adapter(list[ChatMember]).validate_python(response)
 
     async def get_chat_member_count(
@@ -1933,15 +2190,12 @@ class API(BaseBot):
         icon_custom_emoji_id: str | None = None,
     ) -> ForumTopic:
         """https://core.telegram.org/bots/api#createforumtopic"""
-        response = await self.call_api(
-            "createForumTopic",
-            **_exclude_none(
-                chat_id=chat_id,
-                name=name,
-                icon_color=icon_color,
-                icon_custom_emoji_id=icon_custom_emoji_id,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "name": name}
+        if icon_color is not None:
+            params["icon_color"] = icon_color
+        if icon_custom_emoji_id is not None:
+            params["icon_custom_emoji_id"] = icon_custom_emoji_id
+        response = await self.call_api("createForumTopic", **params)
         return ForumTopic.model_validate(response)
 
     async def edit_forum_topic(
@@ -1953,15 +2207,15 @@ class API(BaseBot):
         icon_custom_emoji_id: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#editforumtopic"""
-        response = await self.call_api(
-            "editForumTopic",
-            **_exclude_none(
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                name=name,
-                icon_custom_emoji_id=icon_custom_emoji_id,
-            ),
-        )
+        params: dict[str, object] = {
+            "chat_id": chat_id,
+            "message_thread_id": message_thread_id,
+        }
+        if name is not None:
+            params["name"] = name
+        if icon_custom_emoji_id is not None:
+            params["icon_custom_emoji_id"] = icon_custom_emoji_id
+        response = await self.call_api("editForumTopic", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def close_forum_topic(
@@ -2083,16 +2337,16 @@ class API(BaseBot):
         cache_time: int | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#answercallbackquery"""
-        response = await self.call_api(
-            "answerCallbackQuery",
-            **_exclude_none(
-                callback_query_id=callback_query_id,
-                text=text,
-                show_alert=show_alert,
-                url=url,
-                cache_time=cache_time,
-            ),
-        )
+        params: dict[str, object] = {"callback_query_id": callback_query_id}
+        if text is not None:
+            params["text"] = text
+        if show_alert is not None:
+            params["show_alert"] = show_alert
+        if url is not None:
+            params["url"] = url
+        if cache_time is not None:
+            params["cache_time"] = cache_time
+        response = await self.call_api("answerCallbackQuery", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def answer_widget_query(
@@ -2102,10 +2356,10 @@ class API(BaseBot):
         data: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#answerwidgetquery"""
-        response = await self.call_api(
-            "answerWidgetQuery",
-            **_exclude_none(widget_query_id=widget_query_id, data=data),
-        )
+        params: dict[str, object] = {"widget_query_id": widget_query_id}
+        if data is not None:
+            params["data"] = data
+        response = await self.call_api("answerWidgetQuery", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def answer_guest_query(
@@ -2178,14 +2432,13 @@ class API(BaseBot):
         added_user_ids: list[int] | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setmanagedbotaccesssettings"""
-        response = await self.call_api(
-            "setManagedBotAccessSettings",
-            **_exclude_none(
-                user_id=user_id,
-                is_access_restricted=is_access_restricted,
-                added_user_ids=added_user_ids,
-            ),
-        )
+        params: dict[str, object] = {
+            "user_id": user_id,
+            "is_access_restricted": is_access_restricted,
+        }
+        if added_user_ids is not None:
+            params["added_user_ids"] = added_user_ids
+        response = await self.call_api("setManagedBotAccessSettings", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def set_my_settings(
@@ -2208,26 +2461,40 @@ class API(BaseBot):
         callback_query_mode: Literal["default", "auto", "inline"] | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setmysettings"""
-        response = await self.call_api(
-            "setMySettings",
-            **_exclude_none(
-                supports_inline_queries=supports_inline_queries,
-                inline_query_placeholder=inline_query_placeholder,
-                needs_inline_query_location=needs_inline_query_location,
-                inline_feedback_share_denominator=inline_feedback_share_denominator,
-                can_join_groups=can_join_groups,
-                can_read_all_group_messages=can_read_all_group_messages,
-                can_connect_to_business=can_connect_to_business,
-                can_manage_bots=can_manage_bots,
-                supports_guest_queries=supports_guest_queries,
-                supports_join_request_queries=supports_join_request_queries,
-                has_topics_enabled=has_topics_enabled,
-                allows_users_to_create_topics=allows_users_to_create_topics,
-                has_topic_sidebar=has_topic_sidebar,
-                can_communicate_with_bots=can_communicate_with_bots,
-                callback_query_mode=callback_query_mode,
-            ),
-        )
+        params: dict[str, object] = {}
+        if supports_inline_queries is not None:
+            params["supports_inline_queries"] = supports_inline_queries
+        if inline_query_placeholder is not None:
+            params["inline_query_placeholder"] = inline_query_placeholder
+        if needs_inline_query_location is not None:
+            params["needs_inline_query_location"] = needs_inline_query_location
+        if inline_feedback_share_denominator is not None:
+            params["inline_feedback_share_denominator"] = (
+                inline_feedback_share_denominator
+            )
+        if can_join_groups is not None:
+            params["can_join_groups"] = can_join_groups
+        if can_read_all_group_messages is not None:
+            params["can_read_all_group_messages"] = can_read_all_group_messages
+        if can_connect_to_business is not None:
+            params["can_connect_to_business"] = can_connect_to_business
+        if can_manage_bots is not None:
+            params["can_manage_bots"] = can_manage_bots
+        if supports_guest_queries is not None:
+            params["supports_guest_queries"] = supports_guest_queries
+        if supports_join_request_queries is not None:
+            params["supports_join_request_queries"] = supports_join_request_queries
+        if has_topics_enabled is not None:
+            params["has_topics_enabled"] = has_topics_enabled
+        if allows_users_to_create_topics is not None:
+            params["allows_users_to_create_topics"] = allows_users_to_create_topics
+        if has_topic_sidebar is not None:
+            params["has_topic_sidebar"] = has_topic_sidebar
+        if can_communicate_with_bots is not None:
+            params["can_communicate_with_bots"] = can_communicate_with_bots
+        if callback_query_mode is not None:
+            params["callback_query_mode"] = callback_query_mode
+        response = await self.call_api("setMySettings", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def set_my_commands(
@@ -2238,12 +2505,12 @@ class API(BaseBot):
         language_code: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setmycommands"""
-        response = await self.call_api(
-            "setMyCommands",
-            **_exclude_none(
-                commands=commands, scope=scope, language_code=language_code
-            ),
-        )
+        params: dict[str, object] = {"commands": commands}
+        if scope is not None:
+            params["scope"] = scope
+        if language_code is not None:
+            params["language_code"] = language_code
+        response = await self.call_api("setMyCommands", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def delete_my_commands(
@@ -2253,10 +2520,12 @@ class API(BaseBot):
         language_code: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#deletemycommands"""
-        response = await self.call_api(
-            "deleteMyCommands",
-            **_exclude_none(scope=scope, language_code=language_code),
-        )
+        params: dict[str, object] = {}
+        if scope is not None:
+            params["scope"] = scope
+        if language_code is not None:
+            params["language_code"] = language_code
+        response = await self.call_api("deleteMyCommands", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def get_my_commands(
@@ -2266,9 +2535,12 @@ class API(BaseBot):
         language_code: str | None = None,
     ) -> list[BotCommand]:
         """https://core.telegram.org/bots/api#getmycommands"""
-        response = await self.call_api(
-            "getMyCommands", **_exclude_none(scope=scope, language_code=language_code)
-        )
+        params: dict[str, object] = {}
+        if scope is not None:
+            params["scope"] = scope
+        if language_code is not None:
+            params["language_code"] = language_code
+        response = await self.call_api("getMyCommands", **params)
         return _type_adapter(list[BotCommand]).validate_python(response)
 
     async def set_my_name(
@@ -2278,9 +2550,12 @@ class API(BaseBot):
         language_code: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setmyname"""
-        response = await self.call_api(
-            "setMyName", **_exclude_none(name=name, language_code=language_code)
-        )
+        params: dict[str, object] = {}
+        if name is not None:
+            params["name"] = name
+        if language_code is not None:
+            params["language_code"] = language_code
+        response = await self.call_api("setMyName", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def get_my_name(
@@ -2289,9 +2564,10 @@ class API(BaseBot):
         language_code: str | None = None,
     ) -> BotName:
         """https://core.telegram.org/bots/api#getmyname"""
-        response = await self.call_api(
-            "getMyName", **_exclude_none(language_code=language_code)
-        )
+        params: dict[str, object] = {}
+        if language_code is not None:
+            params["language_code"] = language_code
+        response = await self.call_api("getMyName", **params)
         return BotName.model_validate(response)
 
     async def set_my_description(
@@ -2301,10 +2577,12 @@ class API(BaseBot):
         language_code: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setmydescription"""
-        response = await self.call_api(
-            "setMyDescription",
-            **_exclude_none(description=description, language_code=language_code),
-        )
+        params: dict[str, object] = {}
+        if description is not None:
+            params["description"] = description
+        if language_code is not None:
+            params["language_code"] = language_code
+        response = await self.call_api("setMyDescription", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def get_my_description(
@@ -2313,9 +2591,10 @@ class API(BaseBot):
         language_code: str | None = None,
     ) -> BotDescription:
         """https://core.telegram.org/bots/api#getmydescription"""
-        response = await self.call_api(
-            "getMyDescription", **_exclude_none(language_code=language_code)
-        )
+        params: dict[str, object] = {}
+        if language_code is not None:
+            params["language_code"] = language_code
+        response = await self.call_api("getMyDescription", **params)
         return BotDescription.model_validate(response)
 
     async def set_my_short_description(
@@ -2325,12 +2604,12 @@ class API(BaseBot):
         language_code: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setmyshortdescription"""
-        response = await self.call_api(
-            "setMyShortDescription",
-            **_exclude_none(
-                short_description=short_description, language_code=language_code
-            ),
-        )
+        params: dict[str, object] = {}
+        if short_description is not None:
+            params["short_description"] = short_description
+        if language_code is not None:
+            params["language_code"] = language_code
+        response = await self.call_api("setMyShortDescription", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def get_my_short_description(
@@ -2339,9 +2618,10 @@ class API(BaseBot):
         language_code: str | None = None,
     ) -> BotShortDescription:
         """https://core.telegram.org/bots/api#getmyshortdescription"""
-        response = await self.call_api(
-            "getMyShortDescription", **_exclude_none(language_code=language_code)
-        )
+        params: dict[str, object] = {}
+        if language_code is not None:
+            params["language_code"] = language_code
+        response = await self.call_api("getMyShortDescription", **params)
         return BotShortDescription.model_validate(response)
 
     async def set_my_profile_photo(
@@ -2365,10 +2645,12 @@ class API(BaseBot):
         menu_button: MenuButton | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setchatmenubutton"""
-        response = await self.call_api(
-            "setChatMenuButton",
-            **_exclude_none(chat_id=chat_id, menu_button=menu_button),
-        )
+        params: dict[str, object] = {}
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if menu_button is not None:
+            params["menu_button"] = menu_button
+        response = await self.call_api("setChatMenuButton", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def get_chat_menu_button(
@@ -2377,9 +2659,10 @@ class API(BaseBot):
         chat_id: int | None = None,
     ) -> MenuButton:
         """https://core.telegram.org/bots/api#getchatmenubutton"""
-        response = await self.call_api(
-            "getChatMenuButton", **_exclude_none(chat_id=chat_id)
-        )
+        params: dict[str, object] = {}
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        response = await self.call_api("getChatMenuButton", **params)
         return _type_adapter(MenuButton).validate_python(response)
 
     async def set_my_default_administrator_rights(
@@ -2389,10 +2672,12 @@ class API(BaseBot):
         for_channels: bool | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setmydefaultadministratorrights"""
-        response = await self.call_api(
-            "setMyDefaultAdministratorRights",
-            **_exclude_none(rights=rights, for_channels=for_channels),
-        )
+        params: dict[str, object] = {}
+        if rights is not None:
+            params["rights"] = rights
+        if for_channels is not None:
+            params["for_channels"] = for_channels
+        response = await self.call_api("setMyDefaultAdministratorRights", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def get_my_default_administrator_rights(
@@ -2401,10 +2686,10 @@ class API(BaseBot):
         for_channels: bool | None = None,
     ) -> ChatAdministratorRights:
         """https://core.telegram.org/bots/api#getmydefaultadministratorrights"""
-        response = await self.call_api(
-            "getMyDefaultAdministratorRights",
-            **_exclude_none(for_channels=for_channels),
-        )
+        params: dict[str, object] = {}
+        if for_channels is not None:
+            params["for_channels"] = for_channels
+        response = await self.call_api("getMyDefaultAdministratorRights", **params)
         return ChatAdministratorRights.model_validate(response)
 
     async def get_available_gifts(self) -> Gifts:
@@ -2424,18 +2709,20 @@ class API(BaseBot):
         text_entities: list[MessageEntity] | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#sendgift"""
-        response = await self.call_api(
-            "sendGift",
-            **_exclude_none(
-                user_id=user_id,
-                chat_id=chat_id,
-                gift_id=gift_id,
-                pay_for_upgrade=pay_for_upgrade,
-                text=text,
-                text_parse_mode=text_parse_mode,
-                text_entities=text_entities,
-            ),
-        )
+        params: dict[str, object] = {"gift_id": gift_id}
+        if user_id is not None:
+            params["user_id"] = user_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if pay_for_upgrade is not None:
+            params["pay_for_upgrade"] = pay_for_upgrade
+        if text is not None:
+            params["text"] = text
+        if text_parse_mode is not None:
+            params["text_parse_mode"] = text_parse_mode
+        if text_entities is not None:
+            params["text_entities"] = text_entities
+        response = await self.call_api("sendGift", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def gift_premium_subscription(
@@ -2449,17 +2736,18 @@ class API(BaseBot):
         text_entities: list[MessageEntity] | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#giftpremiumsubscription"""
-        response = await self.call_api(
-            "giftPremiumSubscription",
-            **_exclude_none(
-                user_id=user_id,
-                month_count=month_count,
-                star_count=star_count,
-                text=text,
-                text_parse_mode=text_parse_mode,
-                text_entities=text_entities,
-            ),
-        )
+        params: dict[str, object] = {
+            "user_id": user_id,
+            "month_count": month_count,
+            "star_count": star_count,
+        }
+        if text is not None:
+            params["text"] = text
+        if text_parse_mode is not None:
+            params["text_parse_mode"] = text_parse_mode
+        if text_entities is not None:
+            params["text_entities"] = text_entities
+        response = await self.call_api("giftPremiumSubscription", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def verify_user(
@@ -2471,15 +2759,14 @@ class API(BaseBot):
         custom_description_entities: list[MessageEntity] | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#verifyuser"""
-        response = await self.call_api(
-            "verifyUser",
-            **_exclude_none(
-                user_id=user_id,
-                custom_description=custom_description,
-                custom_description_parse_mode=custom_description_parse_mode,
-                custom_description_entities=custom_description_entities,
-            ),
-        )
+        params: dict[str, object] = {"user_id": user_id}
+        if custom_description is not None:
+            params["custom_description"] = custom_description
+        if custom_description_parse_mode is not None:
+            params["custom_description_parse_mode"] = custom_description_parse_mode
+        if custom_description_entities is not None:
+            params["custom_description_entities"] = custom_description_entities
+        response = await self.call_api("verifyUser", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def verify_chat(
@@ -2491,15 +2778,14 @@ class API(BaseBot):
         custom_description_entities: list[MessageEntity] | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#verifychat"""
-        response = await self.call_api(
-            "verifyChat",
-            **_exclude_none(
-                chat_id=chat_id,
-                custom_description=custom_description,
-                custom_description_parse_mode=custom_description_parse_mode,
-                custom_description_entities=custom_description_entities,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id}
+        if custom_description is not None:
+            params["custom_description"] = custom_description
+        if custom_description_parse_mode is not None:
+            params["custom_description_parse_mode"] = custom_description_parse_mode
+        if custom_description_entities is not None:
+            params["custom_description_entities"] = custom_description_entities
+        response = await self.call_api("verifyChat", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def remove_user_verification(
@@ -2558,14 +2844,13 @@ class API(BaseBot):
         last_name: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setbusinessaccountname"""
-        response = await self.call_api(
-            "setBusinessAccountName",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                first_name=first_name,
-                last_name=last_name,
-            ),
-        )
+        params: dict[str, object] = {
+            "business_connection_id": business_connection_id,
+            "first_name": first_name,
+        }
+        if last_name is not None:
+            params["last_name"] = last_name
+        response = await self.call_api("setBusinessAccountName", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def set_business_account_username(
@@ -2575,12 +2860,10 @@ class API(BaseBot):
         username: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setbusinessaccountusername"""
-        response = await self.call_api(
-            "setBusinessAccountUsername",
-            **_exclude_none(
-                business_connection_id=business_connection_id, username=username
-            ),
-        )
+        params: dict[str, object] = {"business_connection_id": business_connection_id}
+        if username is not None:
+            params["username"] = username
+        response = await self.call_api("setBusinessAccountUsername", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def set_business_account_bio(
@@ -2590,10 +2873,10 @@ class API(BaseBot):
         bio: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setbusinessaccountbio"""
-        response = await self.call_api(
-            "setBusinessAccountBio",
-            **_exclude_none(business_connection_id=business_connection_id, bio=bio),
-        )
+        params: dict[str, object] = {"business_connection_id": business_connection_id}
+        if bio is not None:
+            params["bio"] = bio
+        response = await self.call_api("setBusinessAccountBio", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def set_business_account_profile_photo(
@@ -2604,14 +2887,13 @@ class API(BaseBot):
         is_public: bool | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setbusinessaccountprofilephoto"""
-        response = await self.call_api(
-            "setBusinessAccountProfilePhoto",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                photo=photo,
-                is_public=is_public,
-            ),
-        )
+        params: dict[str, object] = {
+            "business_connection_id": business_connection_id,
+            "photo": photo,
+        }
+        if is_public is not None:
+            params["is_public"] = is_public
+        response = await self.call_api("setBusinessAccountProfilePhoto", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def remove_business_account_profile_photo(
@@ -2621,12 +2903,10 @@ class API(BaseBot):
         is_public: bool | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#removebusinessaccountprofilephoto"""
-        response = await self.call_api(
-            "removeBusinessAccountProfilePhoto",
-            **_exclude_none(
-                business_connection_id=business_connection_id, is_public=is_public
-            ),
-        )
+        params: dict[str, object] = {"business_connection_id": business_connection_id}
+        if is_public is not None:
+            params["is_public"] = is_public
+        response = await self.call_api("removeBusinessAccountProfilePhoto", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def set_business_account_gift_settings(
@@ -2687,22 +2967,28 @@ class API(BaseBot):
         limit: int | None = None,
     ) -> OwnedGifts:
         """https://core.telegram.org/bots/api#getbusinessaccountgifts"""
-        response = await self.call_api(
-            "getBusinessAccountGifts",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                exclude_unsaved=exclude_unsaved,
-                exclude_saved=exclude_saved,
-                exclude_unlimited=exclude_unlimited,
-                exclude_limited_upgradable=exclude_limited_upgradable,
-                exclude_limited_non_upgradable=exclude_limited_non_upgradable,
-                exclude_unique=exclude_unique,
-                exclude_from_blockchain=exclude_from_blockchain,
-                sort_by_price=sort_by_price,
-                offset=offset,
-                limit=limit,
-            ),
-        )
+        params: dict[str, object] = {"business_connection_id": business_connection_id}
+        if exclude_unsaved is not None:
+            params["exclude_unsaved"] = exclude_unsaved
+        if exclude_saved is not None:
+            params["exclude_saved"] = exclude_saved
+        if exclude_unlimited is not None:
+            params["exclude_unlimited"] = exclude_unlimited
+        if exclude_limited_upgradable is not None:
+            params["exclude_limited_upgradable"] = exclude_limited_upgradable
+        if exclude_limited_non_upgradable is not None:
+            params["exclude_limited_non_upgradable"] = exclude_limited_non_upgradable
+        if exclude_unique is not None:
+            params["exclude_unique"] = exclude_unique
+        if exclude_from_blockchain is not None:
+            params["exclude_from_blockchain"] = exclude_from_blockchain
+        if sort_by_price is not None:
+            params["sort_by_price"] = sort_by_price
+        if offset is not None:
+            params["offset"] = offset
+        if limit is not None:
+            params["limit"] = limit
+        response = await self.call_api("getBusinessAccountGifts", **params)
         return OwnedGifts.model_validate(response)
 
     async def get_user_gifts(
@@ -2719,20 +3005,24 @@ class API(BaseBot):
         limit: int | None = None,
     ) -> OwnedGifts:
         """https://core.telegram.org/bots/api#getusergifts"""
-        response = await self.call_api(
-            "getUserGifts",
-            **_exclude_none(
-                user_id=user_id,
-                exclude_unlimited=exclude_unlimited,
-                exclude_limited_upgradable=exclude_limited_upgradable,
-                exclude_limited_non_upgradable=exclude_limited_non_upgradable,
-                exclude_from_blockchain=exclude_from_blockchain,
-                exclude_unique=exclude_unique,
-                sort_by_price=sort_by_price,
-                offset=offset,
-                limit=limit,
-            ),
-        )
+        params: dict[str, object] = {"user_id": user_id}
+        if exclude_unlimited is not None:
+            params["exclude_unlimited"] = exclude_unlimited
+        if exclude_limited_upgradable is not None:
+            params["exclude_limited_upgradable"] = exclude_limited_upgradable
+        if exclude_limited_non_upgradable is not None:
+            params["exclude_limited_non_upgradable"] = exclude_limited_non_upgradable
+        if exclude_from_blockchain is not None:
+            params["exclude_from_blockchain"] = exclude_from_blockchain
+        if exclude_unique is not None:
+            params["exclude_unique"] = exclude_unique
+        if sort_by_price is not None:
+            params["sort_by_price"] = sort_by_price
+        if offset is not None:
+            params["offset"] = offset
+        if limit is not None:
+            params["limit"] = limit
+        response = await self.call_api("getUserGifts", **params)
         return OwnedGifts.model_validate(response)
 
     async def get_chat_gifts(
@@ -2751,22 +3041,28 @@ class API(BaseBot):
         limit: int | None = None,
     ) -> OwnedGifts:
         """https://core.telegram.org/bots/api#getchatgifts"""
-        response = await self.call_api(
-            "getChatGifts",
-            **_exclude_none(
-                chat_id=chat_id,
-                exclude_unsaved=exclude_unsaved,
-                exclude_saved=exclude_saved,
-                exclude_unlimited=exclude_unlimited,
-                exclude_limited_upgradable=exclude_limited_upgradable,
-                exclude_limited_non_upgradable=exclude_limited_non_upgradable,
-                exclude_from_blockchain=exclude_from_blockchain,
-                exclude_unique=exclude_unique,
-                sort_by_price=sort_by_price,
-                offset=offset,
-                limit=limit,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id}
+        if exclude_unsaved is not None:
+            params["exclude_unsaved"] = exclude_unsaved
+        if exclude_saved is not None:
+            params["exclude_saved"] = exclude_saved
+        if exclude_unlimited is not None:
+            params["exclude_unlimited"] = exclude_unlimited
+        if exclude_limited_upgradable is not None:
+            params["exclude_limited_upgradable"] = exclude_limited_upgradable
+        if exclude_limited_non_upgradable is not None:
+            params["exclude_limited_non_upgradable"] = exclude_limited_non_upgradable
+        if exclude_from_blockchain is not None:
+            params["exclude_from_blockchain"] = exclude_from_blockchain
+        if exclude_unique is not None:
+            params["exclude_unique"] = exclude_unique
+        if sort_by_price is not None:
+            params["sort_by_price"] = sort_by_price
+        if offset is not None:
+            params["offset"] = offset
+        if limit is not None:
+            params["limit"] = limit
+        response = await self.call_api("getChatGifts", **params)
         return OwnedGifts.model_validate(response)
 
     async def get_unique_gift(
@@ -2801,15 +3097,15 @@ class API(BaseBot):
         star_count: int | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#upgradegift"""
-        response = await self.call_api(
-            "upgradeGift",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                owned_gift_id=owned_gift_id,
-                keep_original_details=keep_original_details,
-                star_count=star_count,
-            ),
-        )
+        params: dict[str, object] = {
+            "business_connection_id": business_connection_id,
+            "owned_gift_id": owned_gift_id,
+        }
+        if keep_original_details is not None:
+            params["keep_original_details"] = keep_original_details
+        if star_count is not None:
+            params["star_count"] = star_count
+        response = await self.call_api("upgradeGift", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def transfer_gift(
@@ -2821,15 +3117,14 @@ class API(BaseBot):
         star_count: int | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#transfergift"""
-        response = await self.call_api(
-            "transferGift",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                owned_gift_id=owned_gift_id,
-                new_owner_chat_id=new_owner_chat_id,
-                star_count=star_count,
-            ),
-        )
+        params: dict[str, object] = {
+            "business_connection_id": business_connection_id,
+            "owned_gift_id": owned_gift_id,
+            "new_owner_chat_id": new_owner_chat_id,
+        }
+        if star_count is not None:
+            params["star_count"] = star_count
+        response = await self.call_api("transferGift", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def delete_business_account_gift(
@@ -2860,20 +3155,24 @@ class API(BaseBot):
         protect_content: bool | None = None,
     ) -> Story:
         """https://core.telegram.org/bots/api#poststory"""
-        response = await self.call_api(
-            "postStory",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                content=content,
-                active_period=active_period,
-                caption=caption,
-                parse_mode=parse_mode,
-                caption_entities=caption_entities,
-                areas=areas,
-                post_to_chat_page=post_to_chat_page,
-                protect_content=protect_content,
-            ),
-        )
+        params: dict[str, object] = {
+            "business_connection_id": business_connection_id,
+            "content": content,
+            "active_period": active_period,
+        }
+        if caption is not None:
+            params["caption"] = caption
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if caption_entities is not None:
+            params["caption_entities"] = caption_entities
+        if areas is not None:
+            params["areas"] = areas
+        if post_to_chat_page is not None:
+            params["post_to_chat_page"] = post_to_chat_page
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        response = await self.call_api("postStory", **params)
         return Story.model_validate(response)
 
     async def repost_story(
@@ -2887,17 +3186,17 @@ class API(BaseBot):
         protect_content: bool | None = None,
     ) -> Story:
         """https://core.telegram.org/bots/api#repoststory"""
-        response = await self.call_api(
-            "repostStory",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                from_chat_id=from_chat_id,
-                from_story_id=from_story_id,
-                active_period=active_period,
-                post_to_chat_page=post_to_chat_page,
-                protect_content=protect_content,
-            ),
-        )
+        params: dict[str, object] = {
+            "business_connection_id": business_connection_id,
+            "from_chat_id": from_chat_id,
+            "from_story_id": from_story_id,
+            "active_period": active_period,
+        }
+        if post_to_chat_page is not None:
+            params["post_to_chat_page"] = post_to_chat_page
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        response = await self.call_api("repostStory", **params)
         return Story.model_validate(response)
 
     async def edit_story(
@@ -2912,18 +3211,20 @@ class API(BaseBot):
         areas: list[StoryArea] | None = None,
     ) -> Story:
         """https://core.telegram.org/bots/api#editstory"""
-        response = await self.call_api(
-            "editStory",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                story_id=story_id,
-                content=content,
-                caption=caption,
-                parse_mode=parse_mode,
-                caption_entities=caption_entities,
-                areas=areas,
-            ),
-        )
+        params: dict[str, object] = {
+            "business_connection_id": business_connection_id,
+            "story_id": story_id,
+            "content": content,
+        }
+        if caption is not None:
+            params["caption"] = caption
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if caption_entities is not None:
+            params["caption_entities"] = caption_entities
+        if areas is not None:
+            params["areas"] = areas
+        response = await self.call_api("editStory", **params)
         return Story.model_validate(response)
 
     async def delete_story(
@@ -2963,17 +3264,16 @@ class API(BaseBot):
         allow_channel_chats: bool | None = None,
     ) -> PreparedInlineMessage:
         """https://core.telegram.org/bots/api#savepreparedinlinemessage"""
-        response = await self.call_api(
-            "savePreparedInlineMessage",
-            **_exclude_none(
-                user_id=user_id,
-                result=result,
-                allow_user_chats=allow_user_chats,
-                allow_bot_chats=allow_bot_chats,
-                allow_group_chats=allow_group_chats,
-                allow_channel_chats=allow_channel_chats,
-            ),
-        )
+        params: dict[str, object] = {"user_id": user_id, "result": result}
+        if allow_user_chats is not None:
+            params["allow_user_chats"] = allow_user_chats
+        if allow_bot_chats is not None:
+            params["allow_bot_chats"] = allow_bot_chats
+        if allow_group_chats is not None:
+            params["allow_group_chats"] = allow_group_chats
+        if allow_channel_chats is not None:
+            params["allow_channel_chats"] = allow_channel_chats
+        response = await self.call_api("savePreparedInlineMessage", **params)
         return PreparedInlineMessage.model_validate(response)
 
     async def save_prepared_keyboard_button(
@@ -3003,21 +3303,28 @@ class API(BaseBot):
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> Message | Literal[True]:
         """https://core.telegram.org/bots/api#editmessagetext"""
-        response = await self.call_api(
-            "editMessageText",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_id=message_id,
-                inline_message_id=inline_message_id,
-                text=text,
-                parse_mode=parse_mode,
-                entities=entities,
-                link_preview_options=link_preview_options,
-                rich_message=rich_message,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_id is not None:
+            params["message_id"] = message_id
+        if inline_message_id is not None:
+            params["inline_message_id"] = inline_message_id
+        if text is not None:
+            params["text"] = text
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if entities is not None:
+            params["entities"] = entities
+        if link_preview_options is not None:
+            params["link_preview_options"] = link_preview_options
+        if rich_message is not None:
+            params["rich_message"] = rich_message
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("editMessageText", **params)
         return _type_adapter(Message | Literal[True]).validate_python(response)
 
     async def edit_message_caption(
@@ -3034,20 +3341,26 @@ class API(BaseBot):
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> Message | Literal[True]:
         """https://core.telegram.org/bots/api#editmessagecaption"""
-        response = await self.call_api(
-            "editMessageCaption",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_id=message_id,
-                inline_message_id=inline_message_id,
-                caption=caption,
-                parse_mode=parse_mode,
-                caption_entities=caption_entities,
-                show_caption_above_media=show_caption_above_media,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_id is not None:
+            params["message_id"] = message_id
+        if inline_message_id is not None:
+            params["inline_message_id"] = inline_message_id
+        if caption is not None:
+            params["caption"] = caption
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if caption_entities is not None:
+            params["caption_entities"] = caption_entities
+        if show_caption_above_media is not None:
+            params["show_caption_above_media"] = show_caption_above_media
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("editMessageCaption", **params)
         return _type_adapter(Message | Literal[True]).validate_python(response)
 
     async def edit_message_media(
@@ -3061,17 +3374,18 @@ class API(BaseBot):
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> Message | Literal[True]:
         """https://core.telegram.org/bots/api#editmessagemedia"""
-        response = await self.call_api(
-            "editMessageMedia",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_id=message_id,
-                inline_message_id=inline_message_id,
-                media=media,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"media": media}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_id is not None:
+            params["message_id"] = message_id
+        if inline_message_id is not None:
+            params["inline_message_id"] = inline_message_id
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("editMessageMedia", **params)
         return _type_adapter(Message | Literal[True]).validate_python(response)
 
     async def edit_message_live_location(
@@ -3090,22 +3404,26 @@ class API(BaseBot):
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> Message | Literal[True]:
         """https://core.telegram.org/bots/api#editmessagelivelocation"""
-        response = await self.call_api(
-            "editMessageLiveLocation",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_id=message_id,
-                inline_message_id=inline_message_id,
-                latitude=latitude,
-                longitude=longitude,
-                live_period=live_period,
-                horizontal_accuracy=horizontal_accuracy,
-                heading=heading,
-                proximity_alert_radius=proximity_alert_radius,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"latitude": latitude, "longitude": longitude}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_id is not None:
+            params["message_id"] = message_id
+        if inline_message_id is not None:
+            params["inline_message_id"] = inline_message_id
+        if live_period is not None:
+            params["live_period"] = live_period
+        if horizontal_accuracy is not None:
+            params["horizontal_accuracy"] = horizontal_accuracy
+        if heading is not None:
+            params["heading"] = heading
+        if proximity_alert_radius is not None:
+            params["proximity_alert_radius"] = proximity_alert_radius
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("editMessageLiveLocation", **params)
         return _type_adapter(Message | Literal[True]).validate_python(response)
 
     async def stop_message_live_location(
@@ -3118,16 +3436,18 @@ class API(BaseBot):
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> Message | Literal[True]:
         """https://core.telegram.org/bots/api#stopmessagelivelocation"""
-        response = await self.call_api(
-            "stopMessageLiveLocation",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_id=message_id,
-                inline_message_id=inline_message_id,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_id is not None:
+            params["message_id"] = message_id
+        if inline_message_id is not None:
+            params["inline_message_id"] = inline_message_id
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("stopMessageLiveLocation", **params)
         return _type_adapter(Message | Literal[True]).validate_python(response)
 
     async def edit_message_checklist(
@@ -3140,16 +3460,15 @@ class API(BaseBot):
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#editmessagechecklist"""
-        response = await self.call_api(
-            "editMessageChecklist",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_id=message_id,
-                checklist=checklist,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {
+            "business_connection_id": business_connection_id,
+            "chat_id": chat_id,
+            "message_id": message_id,
+            "checklist": checklist,
+        }
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("editMessageChecklist", **params)
         return Message.model_validate(response)
 
     async def edit_message_widget_data(
@@ -3162,16 +3481,18 @@ class API(BaseBot):
         chat_data: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#editmessagewidgetdata"""
-        response = await self.call_api(
-            "editMessageWidgetData",
-            **_exclude_none(
-                chat_id=chat_id,
-                message_id=message_id,
-                inline_message_id=inline_message_id,
-                public_data=public_data,
-                chat_data=chat_data,
-            ),
-        )
+        params: dict[str, object] = {}
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_id is not None:
+            params["message_id"] = message_id
+        if inline_message_id is not None:
+            params["inline_message_id"] = inline_message_id
+        if public_data is not None:
+            params["public_data"] = public_data
+        if chat_data is not None:
+            params["chat_data"] = chat_data
+        response = await self.call_api("editMessageWidgetData", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def edit_shared_widget_data(
@@ -3182,12 +3503,10 @@ class API(BaseBot):
         cache_time: int | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#editsharedwidgetdata"""
-        response = await self.call_api(
-            "editSharedWidgetData",
-            **_exclude_none(
-                widget_id=widget_id, public_data=public_data, cache_time=cache_time
-            ),
-        )
+        params: dict[str, object] = {"widget_id": widget_id, "public_data": public_data}
+        if cache_time is not None:
+            params["cache_time"] = cache_time
+        response = await self.call_api("editSharedWidgetData", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def edit_message_reply_markup(
@@ -3200,16 +3519,18 @@ class API(BaseBot):
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> Message | Literal[True]:
         """https://core.telegram.org/bots/api#editmessagereplymarkup"""
-        response = await self.call_api(
-            "editMessageReplyMarkup",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_id=message_id,
-                inline_message_id=inline_message_id,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_id is not None:
+            params["message_id"] = message_id
+        if inline_message_id is not None:
+            params["inline_message_id"] = inline_message_id
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("editMessageReplyMarkup", **params)
         return _type_adapter(Message | Literal[True]).validate_python(response)
 
     async def stop_poll(
@@ -3221,15 +3542,12 @@ class API(BaseBot):
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> Poll:
         """https://core.telegram.org/bots/api#stoppoll"""
-        response = await self.call_api(
-            "stopPoll",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_id=message_id,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "message_id": message_id}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("stopPoll", **params)
         return Poll.model_validate(response)
 
     async def edit_ephemeral_message_text(
@@ -3246,20 +3564,24 @@ class API(BaseBot):
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#editephemeralmessagetext"""
-        response = await self.call_api(
-            "editEphemeralMessageText",
-            **_exclude_none(
-                chat_id=chat_id,
-                receiver_user_id=receiver_user_id,
-                ephemeral_message_id=ephemeral_message_id,
-                text=text,
-                parse_mode=parse_mode,
-                entities=entities,
-                rich_message=rich_message,
-                link_preview_options=link_preview_options,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {
+            "chat_id": chat_id,
+            "receiver_user_id": receiver_user_id,
+            "ephemeral_message_id": ephemeral_message_id,
+        }
+        if text is not None:
+            params["text"] = text
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if entities is not None:
+            params["entities"] = entities
+        if rich_message is not None:
+            params["rich_message"] = rich_message
+        if link_preview_options is not None:
+            params["link_preview_options"] = link_preview_options
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("editEphemeralMessageText", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def edit_ephemeral_message_media(
@@ -3272,16 +3594,15 @@ class API(BaseBot):
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#editephemeralmessagemedia"""
-        response = await self.call_api(
-            "editEphemeralMessageMedia",
-            **_exclude_none(
-                chat_id=chat_id,
-                receiver_user_id=receiver_user_id,
-                ephemeral_message_id=ephemeral_message_id,
-                media=media,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {
+            "chat_id": chat_id,
+            "receiver_user_id": receiver_user_id,
+            "ephemeral_message_id": ephemeral_message_id,
+            "media": media,
+        }
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("editEphemeralMessageMedia", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def edit_ephemeral_message_caption(
@@ -3297,19 +3618,22 @@ class API(BaseBot):
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#editephemeralmessagecaption"""
-        response = await self.call_api(
-            "editEphemeralMessageCaption",
-            **_exclude_none(
-                chat_id=chat_id,
-                receiver_user_id=receiver_user_id,
-                ephemeral_message_id=ephemeral_message_id,
-                caption=caption,
-                parse_mode=parse_mode,
-                caption_entities=caption_entities,
-                show_caption_above_media=show_caption_above_media,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {
+            "chat_id": chat_id,
+            "receiver_user_id": receiver_user_id,
+            "ephemeral_message_id": ephemeral_message_id,
+        }
+        if caption is not None:
+            params["caption"] = caption
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if caption_entities is not None:
+            params["caption_entities"] = caption_entities
+        if show_caption_above_media is not None:
+            params["show_caption_above_media"] = show_caption_above_media
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("editEphemeralMessageCaption", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def edit_ephemeral_message_reply_markup(
@@ -3321,15 +3645,14 @@ class API(BaseBot):
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#editephemeralmessagereplymarkup"""
-        response = await self.call_api(
-            "editEphemeralMessageReplyMarkup",
-            **_exclude_none(
-                chat_id=chat_id,
-                receiver_user_id=receiver_user_id,
-                ephemeral_message_id=ephemeral_message_id,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {
+            "chat_id": chat_id,
+            "receiver_user_id": receiver_user_id,
+            "ephemeral_message_id": ephemeral_message_id,
+        }
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("editEphemeralMessageReplyMarkup", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def approve_suggested_post(
@@ -3340,12 +3663,10 @@ class API(BaseBot):
         send_date: int | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#approvesuggestedpost"""
-        response = await self.call_api(
-            "approveSuggestedPost",
-            **_exclude_none(
-                chat_id=chat_id, message_id=message_id, send_date=send_date
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "message_id": message_id}
+        if send_date is not None:
+            params["send_date"] = send_date
+        response = await self.call_api("approveSuggestedPost", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def decline_suggested_post(
@@ -3356,10 +3677,10 @@ class API(BaseBot):
         comment: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#declinesuggestedpost"""
-        response = await self.call_api(
-            "declineSuggestedPost",
-            **_exclude_none(chat_id=chat_id, message_id=message_id, comment=comment),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "message_id": message_id}
+        if comment is not None:
+            params["comment"] = comment
+        response = await self.call_api("declineSuggestedPost", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def delete_message(
@@ -3411,15 +3732,12 @@ class API(BaseBot):
         actor_chat_id: int | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#deletemessagereaction"""
-        response = await self.call_api(
-            "deleteMessageReaction",
-            **_exclude_none(
-                chat_id=chat_id,
-                message_id=message_id,
-                user_id=user_id,
-                actor_chat_id=actor_chat_id,
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id, "message_id": message_id}
+        if user_id is not None:
+            params["user_id"] = user_id
+        if actor_chat_id is not None:
+            params["actor_chat_id"] = actor_chat_id
+        response = await self.call_api("deleteMessageReaction", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def delete_all_message_reactions(
@@ -3430,12 +3748,12 @@ class API(BaseBot):
         actor_chat_id: int | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#deleteallmessagereactions"""
-        response = await self.call_api(
-            "deleteAllMessageReactions",
-            **_exclude_none(
-                chat_id=chat_id, user_id=user_id, actor_chat_id=actor_chat_id
-            ),
-        )
+        params: dict[str, object] = {"chat_id": chat_id}
+        if user_id is not None:
+            params["user_id"] = user_id
+        if actor_chat_id is not None:
+            params["actor_chat_id"] = actor_chat_id
+        response = await self.call_api("deleteAllMessageReactions", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def send_sticker(
@@ -3461,25 +3779,34 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendsticker"""
-        response = await self.call_api(
-            "sendSticker",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                ephemeral_message_parameters=ephemeral_message_parameters,
-                sticker=sticker,
-                emoji=emoji,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"sticker": sticker}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if ephemeral_message_parameters is not None:
+            params["ephemeral_message_parameters"] = ephemeral_message_parameters
+        if emoji is not None:
+            params["emoji"] = emoji
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendSticker", **params)
         return Message.model_validate(response)
 
     async def get_sticker_set(
@@ -3529,17 +3856,17 @@ class API(BaseBot):
         needs_repainting: bool | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#createnewstickerset"""
-        response = await self.call_api(
-            "createNewStickerSet",
-            **_exclude_none(
-                user_id=user_id,
-                name=name,
-                title=title,
-                stickers=stickers,
-                sticker_type=sticker_type,
-                needs_repainting=needs_repainting,
-            ),
-        )
+        params: dict[str, object] = {
+            "user_id": user_id,
+            "name": name,
+            "title": title,
+            "stickers": stickers,
+        }
+        if sticker_type is not None:
+            params["sticker_type"] = sticker_type
+        if needs_repainting is not None:
+            params["needs_repainting"] = needs_repainting
+        response = await self.call_api("createNewStickerSet", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def add_sticker_to_set(
@@ -3613,9 +3940,10 @@ class API(BaseBot):
         keywords: list[str] | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setstickerkeywords"""
-        response = await self.call_api(
-            "setStickerKeywords", **_exclude_none(sticker=sticker, keywords=keywords)
-        )
+        params: dict[str, object] = {"sticker": sticker}
+        if keywords is not None:
+            params["keywords"] = keywords
+        response = await self.call_api("setStickerKeywords", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def set_sticker_mask_position(
@@ -3625,10 +3953,10 @@ class API(BaseBot):
         mask_position: MaskPosition | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setstickermaskposition"""
-        response = await self.call_api(
-            "setStickerMaskPosition",
-            **_exclude_none(sticker=sticker, mask_position=mask_position),
-        )
+        params: dict[str, object] = {"sticker": sticker}
+        if mask_position is not None:
+            params["mask_position"] = mask_position
+        response = await self.call_api("setStickerMaskPosition", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def set_sticker_set_title(
@@ -3650,12 +3978,10 @@ class API(BaseBot):
         format: Literal["static", "animated", "video"],
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setstickersetthumbnail"""
-        response = await self.call_api(
-            "setStickerSetThumbnail",
-            **_exclude_none(
-                name=name, user_id=user_id, thumbnail=thumbnail, format=format
-            ),
-        )
+        params: dict[str, object] = {"name": name, "user_id": user_id, "format": format}
+        if thumbnail is not None:
+            params["thumbnail"] = thumbnail
+        response = await self.call_api("setStickerSetThumbnail", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def set_custom_emoji_sticker_set_thumbnail(
@@ -3665,10 +3991,10 @@ class API(BaseBot):
         custom_emoji_id: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#setcustomemojistickersetthumbnail"""
-        response = await self.call_api(
-            "setCustomEmojiStickerSetThumbnail",
-            **_exclude_none(name=name, custom_emoji_id=custom_emoji_id),
-        )
+        params: dict[str, object] = {"name": name}
+        if custom_emoji_id is not None:
+            params["custom_emoji_id"] = custom_emoji_id
+        response = await self.call_api("setCustomEmojiStickerSetThumbnail", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def delete_sticker_set(
@@ -3702,24 +4028,32 @@ class API(BaseBot):
         | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendrichmessage"""
-        response = await self.call_api(
-            "sendRichMessage",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                ephemeral_message_parameters=ephemeral_message_parameters,
-                rich_message=rich_message,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {"rich_message": rich_message}
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if ephemeral_message_parameters is not None:
+            params["ephemeral_message_parameters"] = ephemeral_message_parameters
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendRichMessage", **params)
         return Message.model_validate(response)
 
     async def send_rich_message_draft(
@@ -3733,17 +4067,18 @@ class API(BaseBot):
         keep_on_stop: bool | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#sendrichmessagedraft"""
-        response = await self.call_api(
-            "sendRichMessageDraft",
-            **_exclude_none(
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                draft_id=draft_id,
-                rich_message=rich_message,
-                can_stop=can_stop,
-                keep_on_stop=keep_on_stop,
-            ),
-        )
+        params: dict[str, object] = {
+            "chat_id": chat_id,
+            "draft_id": draft_id,
+            "rich_message": rich_message,
+        }
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if can_stop is not None:
+            params["can_stop"] = can_stop
+        if keep_on_stop is not None:
+            params["keep_on_stop"] = keep_on_stop
+        response = await self.call_api("sendRichMessageDraft", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def answer_inline_query(
@@ -3757,17 +4092,19 @@ class API(BaseBot):
         button: InlineQueryResultsButton | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#answerinlinequery"""
-        response = await self.call_api(
-            "answerInlineQuery",
-            **_exclude_none(
-                inline_query_id=inline_query_id,
-                results=results,
-                cache_time=cache_time,
-                is_personal=is_personal,
-                next_offset=next_offset,
-                button=button,
-            ),
-        )
+        params: dict[str, object] = {
+            "inline_query_id": inline_query_id,
+            "results": results,
+        }
+        if cache_time is not None:
+            params["cache_time"] = cache_time
+        if is_personal is not None:
+            params["is_personal"] = is_personal
+        if next_offset is not None:
+            params["next_offset"] = next_offset
+        if button is not None:
+            params["button"] = button
+        response = await self.call_api("answerInlineQuery", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def send_invoice(
@@ -3806,42 +4143,65 @@ class API(BaseBot):
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendinvoice"""
-        response = await self.call_api(
-            "sendInvoice",
-            **_exclude_none(
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                direct_messages_topic_id=direct_messages_topic_id,
-                title=title,
-                description=description,
-                payload=payload,
-                provider_token=provider_token,
-                currency=currency,
-                prices=prices,
-                max_tip_amount=max_tip_amount,
-                suggested_tip_amounts=suggested_tip_amounts,
-                start_parameter=start_parameter,
-                provider_data=provider_data,
-                photo_url=photo_url,
-                photo_size=photo_size,
-                photo_width=photo_width,
-                photo_height=photo_height,
-                need_name=need_name,
-                need_phone_number=need_phone_number,
-                need_email=need_email,
-                need_shipping_address=need_shipping_address,
-                send_phone_number_to_provider=send_phone_number_to_provider,
-                send_email_to_provider=send_email_to_provider,
-                is_flexible=is_flexible,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                suggested_post_parameters=suggested_post_parameters,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {
+            "chat_id": chat_id,
+            "title": title,
+            "description": description,
+            "payload": payload,
+            "currency": currency,
+            "prices": prices,
+        }
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if direct_messages_topic_id is not None:
+            params["direct_messages_topic_id"] = direct_messages_topic_id
+        if provider_token is not None:
+            params["provider_token"] = provider_token
+        if max_tip_amount is not None:
+            params["max_tip_amount"] = max_tip_amount
+        if suggested_tip_amounts is not None:
+            params["suggested_tip_amounts"] = suggested_tip_amounts
+        if start_parameter is not None:
+            params["start_parameter"] = start_parameter
+        if provider_data is not None:
+            params["provider_data"] = provider_data
+        if photo_url is not None:
+            params["photo_url"] = photo_url
+        if photo_size is not None:
+            params["photo_size"] = photo_size
+        if photo_width is not None:
+            params["photo_width"] = photo_width
+        if photo_height is not None:
+            params["photo_height"] = photo_height
+        if need_name is not None:
+            params["need_name"] = need_name
+        if need_phone_number is not None:
+            params["need_phone_number"] = need_phone_number
+        if need_email is not None:
+            params["need_email"] = need_email
+        if need_shipping_address is not None:
+            params["need_shipping_address"] = need_shipping_address
+        if send_phone_number_to_provider is not None:
+            params["send_phone_number_to_provider"] = send_phone_number_to_provider
+        if send_email_to_provider is not None:
+            params["send_email_to_provider"] = send_email_to_provider
+        if is_flexible is not None:
+            params["is_flexible"] = is_flexible
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if suggested_post_parameters is not None:
+            params["suggested_post_parameters"] = suggested_post_parameters
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendInvoice", **params)
         return Message.model_validate(response)
 
     async def create_invoice_link(
@@ -3871,33 +4231,48 @@ class API(BaseBot):
         is_flexible: bool | None = None,
     ) -> str:
         """https://core.telegram.org/bots/api#createinvoicelink"""
-        response = await self.call_api(
-            "createInvoiceLink",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                title=title,
-                description=description,
-                payload=payload,
-                provider_token=provider_token,
-                currency=currency,
-                prices=prices,
-                subscription_period=subscription_period,
-                max_tip_amount=max_tip_amount,
-                suggested_tip_amounts=suggested_tip_amounts,
-                provider_data=provider_data,
-                photo_url=photo_url,
-                photo_size=photo_size,
-                photo_width=photo_width,
-                photo_height=photo_height,
-                need_name=need_name,
-                need_phone_number=need_phone_number,
-                need_email=need_email,
-                need_shipping_address=need_shipping_address,
-                send_phone_number_to_provider=send_phone_number_to_provider,
-                send_email_to_provider=send_email_to_provider,
-                is_flexible=is_flexible,
-            ),
-        )
+        params: dict[str, object] = {
+            "title": title,
+            "description": description,
+            "payload": payload,
+            "currency": currency,
+            "prices": prices,
+        }
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if provider_token is not None:
+            params["provider_token"] = provider_token
+        if subscription_period is not None:
+            params["subscription_period"] = subscription_period
+        if max_tip_amount is not None:
+            params["max_tip_amount"] = max_tip_amount
+        if suggested_tip_amounts is not None:
+            params["suggested_tip_amounts"] = suggested_tip_amounts
+        if provider_data is not None:
+            params["provider_data"] = provider_data
+        if photo_url is not None:
+            params["photo_url"] = photo_url
+        if photo_size is not None:
+            params["photo_size"] = photo_size
+        if photo_width is not None:
+            params["photo_width"] = photo_width
+        if photo_height is not None:
+            params["photo_height"] = photo_height
+        if need_name is not None:
+            params["need_name"] = need_name
+        if need_phone_number is not None:
+            params["need_phone_number"] = need_phone_number
+        if need_email is not None:
+            params["need_email"] = need_email
+        if need_shipping_address is not None:
+            params["need_shipping_address"] = need_shipping_address
+        if send_phone_number_to_provider is not None:
+            params["send_phone_number_to_provider"] = send_phone_number_to_provider
+        if send_email_to_provider is not None:
+            params["send_email_to_provider"] = send_email_to_provider
+        if is_flexible is not None:
+            params["is_flexible"] = is_flexible
+        response = await self.call_api("createInvoiceLink", **params)
         return _type_adapter(str).validate_python(response)
 
     async def answer_shipping_query(
@@ -3909,15 +4284,12 @@ class API(BaseBot):
         error_message: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#answershippingquery"""
-        response = await self.call_api(
-            "answerShippingQuery",
-            **_exclude_none(
-                shipping_query_id=shipping_query_id,
-                ok=ok,
-                shipping_options=shipping_options,
-                error_message=error_message,
-            ),
-        )
+        params: dict[str, object] = {"shipping_query_id": shipping_query_id, "ok": ok}
+        if shipping_options is not None:
+            params["shipping_options"] = shipping_options
+        if error_message is not None:
+            params["error_message"] = error_message
+        response = await self.call_api("answerShippingQuery", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def answer_pre_checkout_query(
@@ -3928,14 +4300,13 @@ class API(BaseBot):
         error_message: str | None = None,
     ) -> Literal[True]:
         """https://core.telegram.org/bots/api#answerprecheckoutquery"""
-        response = await self.call_api(
-            "answerPreCheckoutQuery",
-            **_exclude_none(
-                pre_checkout_query_id=pre_checkout_query_id,
-                ok=ok,
-                error_message=error_message,
-            ),
-        )
+        params: dict[str, object] = {
+            "pre_checkout_query_id": pre_checkout_query_id,
+            "ok": ok,
+        }
+        if error_message is not None:
+            params["error_message"] = error_message
+        response = await self.call_api("answerPreCheckoutQuery", **params)
         return _type_adapter(Literal[True]).validate_python(response)
 
     async def get_my_star_balance(self) -> StarAmount:
@@ -3950,9 +4321,12 @@ class API(BaseBot):
         limit: int | None = None,
     ) -> StarTransactions:
         """https://core.telegram.org/bots/api#getstartransactions"""
-        response = await self.call_api(
-            "getStarTransactions", **_exclude_none(offset=offset, limit=limit)
-        )
+        params: dict[str, object] = {}
+        if offset is not None:
+            params["offset"] = offset
+        if limit is not None:
+            params["limit"] = limit
+        response = await self.call_api("getStarTransactions", **params)
         return StarTransactions.model_validate(response)
 
     async def refund_star_payment(
@@ -4012,21 +4386,27 @@ class API(BaseBot):
         reply_markup: InlineKeyboardMarkup | None = None,
     ) -> Message:
         """https://core.telegram.org/bots/api#sendgame"""
-        response = await self.call_api(
-            "sendGame",
-            **_exclude_none(
-                business_connection_id=business_connection_id,
-                chat_id=chat_id,
-                message_thread_id=message_thread_id,
-                game_short_name=game_short_name,
-                disable_notification=disable_notification,
-                protect_content=protect_content,
-                allow_paid_broadcast=allow_paid_broadcast,
-                message_effect_id=message_effect_id,
-                reply_parameters=reply_parameters,
-                reply_markup=reply_markup,
-            ),
-        )
+        params: dict[str, object] = {
+            "chat_id": chat_id,
+            "game_short_name": game_short_name,
+        }
+        if business_connection_id is not None:
+            params["business_connection_id"] = business_connection_id
+        if message_thread_id is not None:
+            params["message_thread_id"] = message_thread_id
+        if disable_notification is not None:
+            params["disable_notification"] = disable_notification
+        if protect_content is not None:
+            params["protect_content"] = protect_content
+        if allow_paid_broadcast is not None:
+            params["allow_paid_broadcast"] = allow_paid_broadcast
+        if message_effect_id is not None:
+            params["message_effect_id"] = message_effect_id
+        if reply_parameters is not None:
+            params["reply_parameters"] = reply_parameters
+        if reply_markup is not None:
+            params["reply_markup"] = reply_markup
+        response = await self.call_api("sendGame", **params)
         return Message.model_validate(response)
 
     async def set_game_score(
@@ -4041,18 +4421,18 @@ class API(BaseBot):
         inline_message_id: str | None = None,
     ) -> Message | Literal[True]:
         """https://core.telegram.org/bots/api#setgamescore"""
-        response = await self.call_api(
-            "setGameScore",
-            **_exclude_none(
-                user_id=user_id,
-                score=score,
-                force=force,
-                disable_edit_message=disable_edit_message,
-                chat_id=chat_id,
-                message_id=message_id,
-                inline_message_id=inline_message_id,
-            ),
-        )
+        params: dict[str, object] = {"user_id": user_id, "score": score}
+        if force is not None:
+            params["force"] = force
+        if disable_edit_message is not None:
+            params["disable_edit_message"] = disable_edit_message
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_id is not None:
+            params["message_id"] = message_id
+        if inline_message_id is not None:
+            params["inline_message_id"] = inline_message_id
+        response = await self.call_api("setGameScore", **params)
         return _type_adapter(Message | Literal[True]).validate_python(response)
 
     async def get_game_high_scores(
@@ -4064,13 +4444,12 @@ class API(BaseBot):
         inline_message_id: str | None = None,
     ) -> list[GameHighScore]:
         """https://core.telegram.org/bots/api#getgamehighscores"""
-        response = await self.call_api(
-            "getGameHighScores",
-            **_exclude_none(
-                user_id=user_id,
-                chat_id=chat_id,
-                message_id=message_id,
-                inline_message_id=inline_message_id,
-            ),
-        )
+        params: dict[str, object] = {"user_id": user_id}
+        if chat_id is not None:
+            params["chat_id"] = chat_id
+        if message_id is not None:
+            params["message_id"] = message_id
+        if inline_message_id is not None:
+            params["inline_message_id"] = inline_message_id
+        response = await self.call_api("getGameHighScores", **params)
         return _type_adapter(list[GameHighScore]).validate_python(response)

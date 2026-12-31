@@ -296,23 +296,36 @@ def render_api(spec: Spec) -> str:
             else f"_type_adapter({result}).validate_python"
         )
         args = ["self, *," if method.fields else "self"]
-        call = []
+        required = []
+        optional = []
         for field in method.fields:
             param = declaration(name, field, defined) + ","
             if field.name == "timeout":
                 param += "  # noqa: ASYNC109 - Telegram long polling parameter"
             args.append(param)
-            call.append(f"{field.name}={field.name}")
+            if field.required:
+                required.append(field.name)
+            else:
+                optional.append(field.name)
+
         signature = "\n".join(args) + "\n"
-        if any(not field.required for field in method.fields):
-            call = [f"**_exclude_none({', '.join(call)})"]
-        call.insert(0, f'"{name}"')
-        methods.append(
-            f"    async def {snake}({signature}) -> {result}:\n"
-            f'        """{DOCS}#{name.lower()}"""\n'
-            f"        response = await self.call_api({', '.join(call)})\n"
-            f"        return {validate}(response)"
-        )
+        lines = [
+            f"    async def {snake}({signature}) -> {result}:",
+            f'        """{DOCS}#{name.lower()}"""',
+        ]
+        call = [f'"{name}"']
+        if optional:
+            initial = ", ".join(f'"{key}": {key}' for key in required)
+            lines.append(f"        params: dict[str, object] = {{{initial}}}")
+            for key in optional:
+                lines.append(f"        if {key} is not None:")
+                lines.append(f'            params["{key}"] = {key}')
+            call.append("**params")
+        else:
+            call.extend(f"{key}={key}" for key in required)
+        lines.append(f"        response = await self.call_api({', '.join(call)})")
+        lines.append(f"        return {validate}(response)")
+        methods.append("\n".join(lines))
     body = "\n\n".join(methods)
     imports = set(re.findall(r"\b[A-Z]\w*", body)) & (
         spec.types.keys() | {"ParseMode", "DiceEmoji", "ChatActionType"}
@@ -324,8 +337,6 @@ def render_api(spec: Spec) -> str:
         "from nonebot.adapters import Bot as BaseBot\n"
         f"from .model import ({', '.join(sorted(imports))})\n\n"
         "_type_adapter = cache(TypeAdapter)\n\n"
-        "def _exclude_none(**params: object) -> dict[str, object]:\n"
-        "    return {k: v for k, v in params.items() if v is not None}\n\n"
         "class API(BaseBot):\n" + body + "\n"
     )
 
