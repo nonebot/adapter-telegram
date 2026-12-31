@@ -286,13 +286,17 @@ def render_models(spec: Spec) -> str:
 def render_api(spec: Spec) -> str:
     defined = spec.types.keys() | PRIMITIVES.keys()
     methods = []
-    results = []
     for name, method in spec.methods.items():
         snake = re.sub(r"[A-Z]", lambda m: "_" + m[0].lower(), name)
         result = " | ".join(map(python_type, method.returns))
-        results.append(f'    "{name}": {result},')
+        model = spec.types.get(result)
+        validate = (
+            f"{result}.model_validate"
+            if model and not model.subtypes
+            else f"_type_adapter({result}).validate_python"
+        )
         args = ["self, *," if method.fields else "self"]
-        call = [f'"{name}"']
+        call = []
         for field in method.fields:
             param = declaration(name, field, defined) + ","
             if field.name == "timeout":
@@ -300,23 +304,28 @@ def render_api(spec: Spec) -> str:
             args.append(param)
             call.append(f"{field.name}={field.name}")
         signature = "\n".join(args) + "\n"
+        if any(not field.required for field in method.fields):
+            call = [f"**_exclude_none({', '.join(call)})"]
+        call.insert(0, f'"{name}"')
         methods.append(
             f"    async def {snake}({signature}) -> {result}:\n"
             f'        """{DOCS}#{name.lower()}"""\n'
-            f"        return await self.call_api({', '.join(call)})"
+            f"        response = await self.call_api({', '.join(call)})\n"
+            f"        return {validate}(response)"
         )
     body = "\n\n".join(methods)
     imports = set(re.findall(r"\b[A-Z]\w*", body)) & (
         spec.types.keys() | {"ParseMode", "DiceEmoji", "ChatActionType"}
     )
     return (
-        "from typing import TYPE_CHECKING, Literal\n"
+        "from typing import Literal\n"
+        "from functools import cache\n"
+        "from pydantic import TypeAdapter\n"
         "from nonebot.adapters import Bot as BaseBot\n"
         f"from .model import ({', '.join(sorted(imports))})\n\n"
-        "if TYPE_CHECKING:\n"
-        "    from typing_extensions import TypeForm\n"
-        "    RESULT_TYPES: dict[str, TypeForm[object]]\n\n"
-        "RESULT_TYPES = {\n" + "\n".join(results) + "\n}\n\n"
+        "_type_adapter = cache(TypeAdapter)\n\n"
+        "def _exclude_none(**params: object) -> dict[str, object]:\n"
+        "    return {k: v for k, v in params.items() if v is not None}\n\n"
         "class API(BaseBot):\n" + body + "\n"
     )
 

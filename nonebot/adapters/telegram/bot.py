@@ -1,14 +1,11 @@
 from uuid import uuid4
 from typing import Any, cast
-from functools import cache
 from typing_extensions import override
-
-from pydantic import TypeAdapter
 
 from nonebot.message import handle_event
 from nonebot.adapters import Adapter
 
-from .api import API, RESULT_TYPES
+from .api import API
 from .event import Event, ChatTarget, GuestTarget, MessageEvent
 from .model import (
     InputTextMessageContent,
@@ -17,11 +14,6 @@ from .model import (
 from .config import BotConfig
 from .message import Text, Entity, Mention, Message, BotCommand, MessageSegment
 from .exception import ApiNotAvailable
-
-
-@cache
-def _result_adapter(api: str) -> TypeAdapter[object]:
-    return TypeAdapter(RESULT_TYPES[api])
 
 
 class Bot(API):
@@ -98,16 +90,6 @@ class Bot(API):
         if isinstance(event, MessageEvent):
             self._check_tome(event)
         await handle_event(self, event)
-
-    @override
-    async def call_api(self, api: str, **data: Any) -> Any:
-        # 生成的方法会传入可选参数的默认值，Hook 只接收实际请求参数。
-        result = await super().call_api(
-            api, **{key: value for key, value in data.items() if value is not None}
-        )
-        if api in RESULT_TYPES:
-            return _result_adapter(api).validate_python(result)
-        return result
 
     async def send_to(
         self,

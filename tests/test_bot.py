@@ -28,8 +28,8 @@ async def test_api_result_after_nonebot_hooks(
         ctx.should_call_api("getMyName", {"language_code": "zh"}, {"name": "original"})
         assert await bot.get_my_name(language_code="zh") == BotName(name="replaced")
 
-        ctx.should_call_api("getMyName", {}, {"name": "direct"})
-        assert await bot.call_api("getMyName") == BotName(name="direct")
+        ctx.should_call_api("getMyName", {}, {"name": "original"})
+        assert await bot.call_api("getMyName") == {"name": "replaced"}
 
         ctx.should_call_api(
             "setWebhook",
@@ -42,6 +42,34 @@ async def test_api_result_after_nonebot_hooks(
 
         ctx.should_call_api("futureMethod", {}, {"name": "raw"})
         assert await bot.call_api("futureMethod") == {"name": "raw"}
+
+
+async def test_generated_union_results(app: App):
+    from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.model import Message, ChatMemberLeft
+
+    async with app.test_api() as ctx:
+        bot = Bot(ctx.create_adapter(base=Adapter), "123", config=bot_config)
+        member = {
+            "status": "left",
+            "user": {"id": 42, "is_bot": False, "first_name": "Alice"},
+        }
+        ctx.should_call_api("getChatMember", {"chat_id": -7, "user_id": 42}, member)
+        assert isinstance(
+            await bot.get_chat_member(chat_id=-7, user_id=42), ChatMemberLeft
+        )
+
+        params = {"chat_id": -7, "message_id": 1, "text": "updated"}
+        ctx.should_call_api(
+            "editMessageText",
+            params,
+            {"chat": {"id": -7, "type": "group"}, "message_id": 1, "date": 2},
+        )
+        assert isinstance(await bot.edit_message_text(**params), Message)
+
+        inline = {"inline_message_id": "id", "text": "updated"}
+        ctx.should_call_api("editMessageText", inline, True)
+        assert await bot.edit_message_text(**inline) is True
 
 
 async def test_generated_method_signature_and_raw_endpoint(
@@ -65,11 +93,10 @@ async def test_generated_method_signature_and_raw_endpoint(
     with pytest.raises(TypeError, match="file_id"):
         await bot.get_file()
     assert (await bot.get_file(file_id="x")).file_unique_id == "y"
-    assert await bot.call_api("custom_endpoint") == {
-        "file_id": "x",
-        "file_unique_id": "y",
-    }
-    assert endpoints == ["getFile", "custom_endpoint"]
+    raw = {"file_id": "x", "file_unique_id": "y"}
+    assert await bot.call_api("getFile", file_id="x") == raw
+    assert await bot.call_api("custom_endpoint") == raw
+    assert endpoints == ["getFile", "getFile", "custom_endpoint"]
 
 
 @pytest.mark.asyncio
@@ -87,6 +114,7 @@ async def test_get_updates_request(app: App, config: BotConfig, expected_url: st
     import nonebot
     from nonebot.drivers import DEFAULT_TIMEOUT, Timeout, Response
     from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.model import Update
 
     captured_request = None
 
@@ -95,7 +123,7 @@ async def test_get_updates_request(app: App, config: BotConfig, expected_url: st
         captured_request = setup
         return Response(
             200,
-            content=b'{"ok": true, "result": []}',
+            content=b'{"ok": true, "result": [{"update_id": 7}]}',
             request=setup,
         )
 
@@ -108,7 +136,7 @@ async def test_get_updates_request(app: App, config: BotConfig, expected_url: st
         config=config,
     )
 
-    await bot.get_updates(timeout=30)
+    assert await bot.get_updates(timeout=30) == [Update(update_id=7)]
 
     assert captured_request is not None
     assert str(captured_request.url) == expected_url
@@ -597,10 +625,11 @@ async def test_send_to(app: App):
             ],
         )
         message = Photo("test.jpg", has_spoiler=True) + Audio("test.ogg")
-        await bot.send_to(
+        sent = await bot.send_to(
             chat_id=1234567890,
             message=message,
         )
+        assert [item.message_id for item in sent] == [1, 2]
         assert isinstance(message[0], Photo)
         assert message[0].file == "test.jpg"
         assert isinstance(message[1], Audio)

@@ -12,16 +12,17 @@ nb adapter install nonebot-adapter-telegram
 
 适配器按 [Telegram Bot API 10.5](https://core.telegram.org/bots/api-changelog#november-22-2026) 提供接口。使用自建 Bot API 服务时，请同步升级服务端。Python 最低版本为 3.11，Pydantic 最低版本为 2.7。
 
-Python 方法保留蛇形命名，参数统一按关键字传入。`bot.call_api()` 直接使用 Telegram 官方方法名。例如，以下两种写法等价：
+Python 方法保留蛇形命名，参数统一按关键字传入，返回值按方法签名解析。`bot.call_api()` 直接使用 Telegram 官方方法名，返回原始结果。例如：
 
 ```python
-await bot.edit_message_text(chat_id=chat_id, message_id=message_id, text="已更新")
-await bot.call_api(
-    "editMessageText", chat_id=chat_id, message_id=message_id, text="已更新"
-)
+file = await bot.get_file(file_id=file_id)
+print(file.file_unique_id)
+
+raw = await bot.call_api("getFile", file_id=file_id)
+print(raw["file_unique_id"])
 ```
 
-使用 `on_calling_api` 或 `on_called_api` 的插件请同步更新 `api` 判断，例如将 `api == "send_message"` 改为 `api == "sendMessage"`。调用新版 Telegram 接口时，可以直接把官方方法名传给 `bot.call_api()`。适配器对已收录的方法解析返回类型，对尚未收录的方法返回原始结果。
+两种调用都会执行 NoneBot API Hook。生成的方法在 Hook 执行完毕后解析结果。使用 `on_calling_api` 或 `on_called_api` 的插件请同步更新 `api` 判断，例如将 `api == "send_message"` 改为 `api == "sendMessage"`。尚未收录的新接口也可以通过 `bot.call_api()` 调用。
 
 - `bot.get_me()` 返回 `BotFullInfo`，机器人功能开关从 `User` 移至这里。适配器会识别 `active_usernames` 中的群聊指名命令。
 - `event.reply_to_message` 是 Telegram 的 `model.Message`，可以直接读取 `.text`、`.from_` 等字段。`event.telegram_model` 保留原始 `Update` 的结构。
