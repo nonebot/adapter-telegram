@@ -78,7 +78,7 @@ async def test_get_updates_request(app: App, config: BotConfig, expected_url: st
     assert captured_request is not None
     assert str(captured_request.url) == expected_url
     assert captured_request.proxy == "http://proxy.example.org:8080"
-    assert captured_request.json == {"timeout": "30"}
+    assert captured_request.json == {"timeout": 30}
     timeout = captured_request.timeout
     assert isinstance(timeout, Timeout)
     assert timeout.read == 35.0
@@ -355,7 +355,7 @@ async def test_guest_message_uses_query_instead_of_chat(app: App):
     assert reply.url.path.endswith("/answerGuestQuery")
     assert reply.json["guest_query_id"] == "query"
     assert "chat_id" not in reply.json
-    assert json.loads(reply.json["result"])["input_message_content"] == {
+    assert reply.json["result"]["input_message_content"] == {
         "message_text": "Hi",
         "entities": [{"type": "bold", "offset": 0, "length": 2}],
     }
@@ -423,7 +423,7 @@ async def test_callback_got_in_forum_topic(app: App):
             )
             ctx.receive_event(bot, reply)
 
-    assert prompts == [{"chat_id": "-100", "message_thread_id": "7", "text": "Name?"}]
+    assert prompts == [{"chat_id": -100, "message_thread_id": 7, "text": "Name?"}]
     assert answers == ["Alice"]
 
 

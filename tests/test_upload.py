@@ -30,17 +30,23 @@ def uploads(monkeypatch: pytest.MonkeyPatch):
 
 
 async def test_webhook_certificate(uploads):
+    params = {
+        "url": "https://example.org",
+        "allowed_updates": ["message", "callback_query"],
+        "drop_pending_updates": False,
+    }
+    request = await uploads("set_webhook", **params)
+    assert request.json["drop_pending_updates"] is False
+    assert request.json["allowed_updates"] == ["message", "callback_query"]
+
     request = await uploads(
-        "set_webhook",
-        url="https://example.org",
-        certificate=("public.pem", b"cert"),
-        drop_pending_updates=False,
+        "set_webhook", **params, certificate=("public.pem", b"cert")
     )
     assert request.json is None
-    assert request.data == {
-        "url": "https://example.org",
-        "drop_pending_updates": "false",
-    }
+    assert request.data["url"] == "https://example.org"
+    assert json.loads(request.data["allowed_updates"]) == ["message", "callback_query"]
+    assert request.data["drop_pending_updates"] == "false"
+    assert "certificate" not in request.data
     assert request.files == [("certificate", ("public.pem", b"cert", None))]
 
 
@@ -110,7 +116,7 @@ async def test_remote_media_stays_json(uploads):
     request = await uploads("edit_message_media", media=video)
     assert request.files is None
     assert request.data is None
-    assert json.loads(request.json["media"]) == {
+    assert request.json["media"] == {
         "type": "video",
         "media": file_id,
         "thumbnail": url,

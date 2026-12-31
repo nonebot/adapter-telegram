@@ -1,17 +1,77 @@
 import json
+from typing import TypeGuard
 from pathlib import Path
 from collections.abc import Mapping
 
 import anyio
-from pydantic import BaseModel
-from pydantic_core import to_json
+from pydantic import BaseModel, JsonValue
+from pydantic_core import to_json, to_jsonable_python
 
 from nonebot.utils import UNSET
 from nonebot.drivers import DEFAULT_TIMEOUT, Request, Timeout, Response
-from nonebot.internal.driver import FileTypes
 
+from .model import InputFile
 from .config import BotConfig
 from .exception import ActionFailed, NetworkError, ApiNotAvailable
+
+
+def is_input_file(value: object) -> TypeGuard[InputFile]:
+    return isinstance(value, bytes | Path) or (
+        isinstance(value, tuple)
+        and len(value) == 2
+        and isinstance(value[0], str)
+        and isinstance(value[1], bytes)
+    )
+
+
+def _encode_nested(value: object, uploads: dict[str, InputFile]) -> JsonValue:
+    if value is None or isinstance(value, str | int | float):
+        return value
+    if isinstance(value, BaseModel):
+        value = value.model_dump(by_alias=True, exclude_none=True)
+    if isinstance(value, dict):
+        return {
+            k: _encode_nested(v, uploads) for k, v in value.items() if v is not None
+        }
+    if isinstance(value, list):
+        return [_encode_nested(item, uploads) for item in value]
+    if is_input_file(value):
+        # 引用 multipart 字段名，允许多个附件使用相同文件名。
+        part = f"upload{len(uploads)}"
+        uploads[part] = value
+        return f"attach://{part}"
+    return to_jsonable_python(value)
+
+
+def encode_params(
+    data: Mapping[str, object],
+) -> tuple[dict[str, JsonValue], dict[str, InputFile]]:
+    params: dict[str, JsonValue] = {}
+    uploads: dict[str, InputFile] = {}
+    for key, value in data.items():
+        if value is None:
+            continue
+        if is_input_file(value):
+            uploads[key] = value
+        else:
+            params[key] = _encode_nested(value, uploads)
+
+    # 嵌套附件也会触发 multipart，遍历完所有参数后再编码表单字段。
+    if uploads:
+        for key, param in params.items():
+            if not isinstance(param, str):
+                params[key] = to_json(param).decode()
+    return params, uploads
+
+
+async def read_file(name: str, file: InputFile) -> tuple[str, bytes]:
+    if isinstance(file, Path):
+        return file.name, await anyio.Path(file).read_bytes()
+    if isinstance(file, bytes):
+        if file.startswith((b"GIF87a", b"GIF89a")):
+            name += ".gif"
+        return name, file
+    return file
 
 
 async def build_request(
@@ -21,7 +81,7 @@ async def build_request(
     *,
     proxy: str | None,
 ) -> Request:
-    """构造 Telegram 请求，嵌套媒体通过 attach:// 引用同一请求中的附件。"""
+    """构造 Telegram Bot API 请求。"""
     first, *rest = api.split("_")
     method = first + "".join(word.capitalize() for word in rest)
     test = "/test" if config.is_test else ""
@@ -36,50 +96,13 @@ async def build_request(
                 read=wait + 5.0,
             )
 
-    files: dict[str, FileTypes] = {}
-
-    async def encode(value: object, field: str | None = None) -> object:
-        if isinstance(value, BaseModel):
-            value = value.model_dump(by_alias=True, exclude_none=True)
-        if isinstance(value, dict):
-            return {k: await encode(v) for k, v in value.items() if v is not None}
-        if isinstance(value, list):
-            return [await encode(item) for item in value]
-
-        match value:
-            case Path():
-                name = value.name
-                content = await anyio.Path(value).read_bytes()
-            case bytes():
-                name, content = None, value
-            case (str(name), bytes(content)):
-                pass
-            case _:
-                return value
-
-        # multipart 字段名与文件名分开，允许多个同名附件。
-        part = field or f"upload{len(files)}"
-        if name is None:
-            name = part + (".gif" if content.startswith((b"GIF87a", b"GIF89a")) else "")
-        files[part] = (name, content)
-        return None if field else f"attach://{part}"
-
-    params: dict[str, str] = {}
-    for key, value in data.items():
-        if value is None:
-            continue
-        encoded = await encode(value, key)
-        if encoded is not None:
-            params[key] = (
-                encoded if isinstance(encoded, str) else to_json(encoded).decode()
-            )
-
+    params, uploads = encode_params(data)
     return Request(
         "POST",
         f"{config.api_server}bot{config.token}{test}/{method}",
-        data=params if files else None,
-        json=None if files else params,
-        files=files,
+        data=params if uploads else None,
+        json=None if uploads else params,
+        files={name: await read_file(name, file) for name, file in uploads.items()},
         timeout=timeout,
         proxy=proxy,
     )
