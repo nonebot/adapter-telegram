@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 新增 `Event.from_update()`，轮询直接复用已解析的 `Update`，首批更新立即分发。
 - 插件可用 `BaseMessageEvent` 同时接收新消息和编辑消息，用 `ChatNoticeEvent` 接收带聊天上下文的顶层通知。`event.get_user()` 返回触发事件的 Telegram 用户或 `None`。
+- 新消息和编辑消息通过 `chat_kind` 区分私聊、群聊、群内论坛话题和频道。业务消息和访客消息保留专属事件类型。
 - 新增 `event.get_target()`，返回 `ChatTarget`、`GuestTarget` 或 `None`。消息、服务通知和按钮回调共用聊天及话题路由规则。
 - 事件按消息、通知、请求和 Inline 拆分模块，原有事件类仍从 `nonebot.adapters.telegram.event` 导入。
 

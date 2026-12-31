@@ -319,21 +319,29 @@ def test_inaccessible_callback_uses_chat_and_clicking_user():
 
 
 @pytest.mark.parametrize(
-    ("context", "session", "target"),
+    ("context", "kind", "session", "target"),
     [
         (
             {"is_topic_message": True, "message_thread_id": 9},
+            "private",
             "private_42_thread9",
             ChatTarget(42, message_thread_id=9),
         ),
         (
             {"chat": GROUP, "is_topic_message": True, "message_thread_id": 9},
+            "forum_topic",
             "group_-7_thread9_42",
             ChatTarget(-7, message_thread_id=9),
         ),
-        ({"chat": GROUP, "message_thread_id": 9}, "group_-7_42", ChatTarget(-7)),
+        (
+            {"chat": GROUP, "message_thread_id": 9},
+            "group",
+            "group_-7_42",
+            ChatTarget(-7),
+        ),
         (
             {"business_connection_id": "ac", "message_thread_id": 9},
+            "private",
             "business_ac_private_42_thread9",
             ChatTarget(42, message_thread_id=9, business_connection_id="ac"),
         ),
@@ -342,12 +350,13 @@ def test_inaccessible_callback_uses_chat_and_clicking_user():
                 "chat": {**GROUP, "is_direct_messages": True},
                 "direct_messages_topic": {"topic_id": 3, "user": USER},
             },
+            "group",
             "group_-7_direct3_42",
             ChatTarget(-7, direct_messages_topic_id=3),
         ),
     ],
 )
-def test_topic_session(context, session, target):
+def test_topic_session(context, kind, session, target):
     payload = {**MESSAGE, **context, "text": "Hi"}
     received = Event.parse_event({"update_id": 1, "message": payload})
     edited = Event.parse_event(
@@ -359,7 +368,10 @@ def test_topic_session(context, session, target):
     )
     assert isinstance(received, BaseMessageEvent)
     assert isinstance(edited, BaseMessageEvent)
+    assert isinstance(received, event.MessageEvent)
+    assert isinstance(edited, event.EditedMessageEvent)
     assert not isinstance(edited, event.MessageEvent)
+    assert received.chat_kind == edited.chat_kind == kind
     for parsed in (received, edited, callback):
         assert parsed.get_user().id == 42
         assert parsed.get_session_id() == session
@@ -369,41 +381,46 @@ def test_topic_session(context, session, target):
 
 
 @pytest.mark.parametrize(
-    ("key", "extra", "expected", "session"),
+    ("key", "extra", "expected", "kind", "session"),
     [
         (
             "business_message",
             {"business_connection_id": "ac"},
             event.BusinessMessageEvent,
+            None,
             "business_ac_private_42",
         ),
         (
             "edited_business_message",
             {"business_connection_id": "ac", "edit_date": 2},
             event.EditedBusinessMessageEvent,
+            None,
             "business_ac_private_42",
         ),
         (
             "guest_message",
             {"guest_query_id": "q", "chat": GROUP},
             event.GuestMessageEvent,
+            None,
             "guest_group_-7_42",
         ),
         (
             "channel_post",
             {"chat": {"id": -1, "type": "channel"}},
             event.ChannelPostEvent,
+            "channel",
             "channel_-1",
         ),
         (
             "edited_channel_post",
             {"chat": {"id": -1, "type": "channel"}, "edit_date": 2},
             event.EditedChannelPostEvent,
+            "channel",
             "channel_-1",
         ),
     ],
 )
-def test_message_context(key, extra, expected, session):
+def test_message_context(key, extra, expected, kind, session):
     payload = {**MESSAGE, **extra, "text": "hello"}
     if payload["chat"]["type"] == "channel":
         del payload["from"]
@@ -411,6 +428,7 @@ def test_message_context(key, extra, expected, session):
     assert isinstance(parsed, expected)
     assert parsed.get_plaintext() == "hello"
     assert parsed.get_session_id() == session
+    assert parsed.chat_kind == kind
     if key == "guest_message":
         assert parsed.get_target() == GuestTarget("q")
 
