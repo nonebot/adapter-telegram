@@ -65,7 +65,7 @@ await bot.send(event, Reply(event.message_id) + Photo(Path("photo.jpg")) + Bold(
 await bot.send(event, Video("video_file_id", cover=Path("cover.jpg")) + Text("视频"))
 ```
 
-本地文件请用 `pathlib.Path`。字符串表示 Telegram `file_id` 或 URL，字节上传可用 `bytes` 或 `(文件名, bytes)`。这些规则也适用于原生 API 和相册里的附件。
+本地文件请用 `pathlib.Path`。字符串表示 Telegram `file_id` 或 URL，字节上传可用 `bytes` 或 `(文件名, bytes)`。原生 API 的嵌套附件请使用对应的协议模型，例如 `send_media_group` 的 `media` 列表中使用 `InputMediaPhoto(media=Path("photo.jpg"))`，参见[相册示例](./example/photo.py)。
 
 | 旧写法 | 新写法 |
 | --- | --- |

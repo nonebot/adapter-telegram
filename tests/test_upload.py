@@ -6,7 +6,11 @@ import pytest
 import nonebot
 from nonebot.drivers import Request, Response
 from nonebot.adapters.telegram import Bot, Adapter
-from nonebot.adapters.telegram.model import InputMediaVideo, InputRichMessage
+from nonebot.adapters.telegram.model import (
+    InputMediaPhoto,
+    InputMediaVideo,
+    InputRichMessage,
+)
 from nonebot.adapters.telegram.config import BotConfig
 from nonebot.adapters.telegram.upload import Uploads
 
@@ -106,7 +110,7 @@ async def test_reusable_media_with_duplicate_filenames(uploads, tmp_path: Path):
     video = InputMediaVideo(
         media=("same.mp4", b"video"), thumbnail=b"image", caption=str(path)
     )
-    photo = {"type": "photo", "media": ("same.mp4", b"other"), "caption": None}
+    photo = InputMediaPhoto(media=("same.mp4", b"other"))
     for _ in range(2):
         request = await uploads("send_media_group", chat_id=1, media=[video, photo])
         first, second = json.loads(request.data["media"])
@@ -124,7 +128,7 @@ async def test_reusable_media_with_duplicate_filenames(uploads, tmp_path: Path):
             assert files[ref.removeprefix("attach://")][1] == content
     assert video.media == ("same.mp4", b"video")
     assert video.thumbnail == b"image"
-    assert photo["media"] == ("same.mp4", b"other")
+    assert photo.media == ("same.mp4", b"other")
 
 
 async def test_remote_media_stays_json(uploads):
@@ -141,8 +145,7 @@ async def test_remote_media_stays_json(uploads):
     }
 
 
-@pytest.mark.parametrize("as_model", [True, False])
-async def test_nested_rich_message(uploads, as_model):
+async def test_nested_rich_message(uploads):
     rich_message = {
         "blocks": [
             {
@@ -160,9 +163,9 @@ async def test_nested_rich_message(uploads, as_model):
             }
         ]
     }
-    if as_model:
-        rich_message = InputRichMessage.model_validate(rich_message)
-    request = await uploads("send_rich_message", rich_message=rich_message)
+    request = await uploads(
+        "send_rich_message", rich_message=InputRichMessage.model_validate(rich_message)
+    )
     blocks = json.loads(request.data["rich_message"])["blocks"]
     video = blocks[0]["blocks"][0]["video"]
     assert video["media"] == "file-id"

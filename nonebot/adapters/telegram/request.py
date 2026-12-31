@@ -1,44 +1,15 @@
 import json
-from typing import Annotated
 from collections.abc import Mapping
-from typing_extensions import TypeAliasType
 
-from pydantic import (
-    JsonValue,
-    TypeAdapter,
-    WrapSerializer,
-    SerializationInfo,
-    SerializerFunctionWrapHandler,
-)
-from pydantic_core import to_json
+from pydantic import JsonValue
+from pydantic_core import to_json, to_jsonable_python
 
 from nonebot.utils import UNSET
 from nonebot.drivers import DEFAULT_TIMEOUT, Request, Timeout, Response
 
 from .config import BotConfig
-from .upload import Uploads, read_file, is_input_file, serialize_file
+from .upload import Uploads, read_file, is_input_file
 from .exception import ActionFailed, NetworkError, ApiNotAvailable
-
-
-def _serialize_param(
-    value: object, handler: SerializerFunctionWrapHandler, info: SerializationInfo
-) -> object:
-    if isinstance(value, dict):
-        # exclude_none 仅作用于模型字段，原始字典也沿用相同规则。
-        return handler({k: v for k, v in value.items() if v is not None})
-    return serialize_file(value, handler, info)
-
-
-# call_api 允许原始字典、列表和 Telegram 模型混用。
-_Param = TypeAliasType(
-    "_Param",
-    Annotated[
-        dict[str, "_Param"] | list["_Param"] | object,
-        WrapSerializer(_serialize_param),
-    ],
-)
-# Pydantic 2.7 通过底层 serializer 传入 context。
-_param_serializer = TypeAdapter(_Param).serializer
 
 
 def encode_params(
@@ -52,8 +23,8 @@ def encode_params(
         if is_input_file(value):
             uploads[key] = value
         else:
-            params[key] = _param_serializer.to_python(
-                value, mode="json", by_alias=True, exclude_none=True, context=uploads
+            params[key] = to_jsonable_python(
+                value, by_alias=True, exclude_none=True, context=uploads
             )
 
     # 嵌套附件也会触发 multipart，遍历完所有参数后再编码表单字段。
