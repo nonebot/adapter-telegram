@@ -85,9 +85,13 @@ from .notice import (
 from .notice import (
     MessageAutoDeleteTimerChangedEvent as MessageAutoDeleteTimerChangedEvent,
 )
+from .message import ChannelEvent as ChannelEvent
 from .message import MessageEvent as MessageEvent
+from .message import GroupChatEvent as GroupChatEvent
+from .message import ForumTopicEvent as ForumTopicEvent
 from .message import BaseMessageEvent as BaseMessageEvent
 from .message import ChannelPostEvent as ChannelPostEvent
+from .message import PrivateChatEvent as PrivateChatEvent
 from .message import GroupMessageEvent as GroupMessageEvent
 from .message import GuestMessageEvent as GuestMessageEvent
 from .message import EditedMessageEvent as EditedMessageEvent

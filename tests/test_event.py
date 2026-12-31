@@ -319,21 +319,29 @@ def test_inaccessible_callback_uses_chat_and_clicking_user():
 
 
 @pytest.mark.parametrize(
-    ("context", "session", "target"),
+    ("context", "scene", "session", "target"),
     [
         (
             {"is_topic_message": True, "message_thread_id": 9},
+            event.PrivateChatEvent,
             "private_42_thread9",
             ChatTarget(42, message_thread_id=9),
         ),
         (
             {"chat": GROUP, "is_topic_message": True, "message_thread_id": 9},
+            event.ForumTopicEvent,
             "group_-7_thread9_42",
             ChatTarget(-7, message_thread_id=9),
         ),
-        ({"chat": GROUP, "message_thread_id": 9}, "group_-7_42", ChatTarget(-7)),
+        (
+            {"chat": GROUP, "message_thread_id": 9},
+            event.GroupChatEvent,
+            "group_-7_42",
+            ChatTarget(-7),
+        ),
         (
             {"business_connection_id": "ac", "message_thread_id": 9},
+            event.PrivateChatEvent,
             "business_ac_private_42_thread9",
             ChatTarget(42, message_thread_id=9, business_connection_id="ac"),
         ),
@@ -342,12 +350,13 @@ def test_inaccessible_callback_uses_chat_and_clicking_user():
                 "chat": {**GROUP, "is_direct_messages": True},
                 "direct_messages_topic": {"topic_id": 3, "user": USER},
             },
+            event.GroupChatEvent,
             "group_-7_direct3_42",
             ChatTarget(-7, direct_messages_topic_id=3),
         ),
     ],
 )
-def test_topic_session(context, session, target):
+def test_topic_session(context, scene, session, target):
     payload = {**MESSAGE, **context, "text": "Hi"}
     received = Event.parse_event({"update_id": 1, "message": payload})
     edited = Event.parse_event(
@@ -359,7 +368,18 @@ def test_topic_session(context, session, target):
     )
     assert isinstance(received, BaseMessageEvent)
     assert isinstance(edited, BaseMessageEvent)
+    assert isinstance(received, event.MessageEvent)
+    assert isinstance(edited, event.EditedMessageEvent)
     assert not isinstance(edited, event.MessageEvent)
+    assert isinstance(received, scene)
+    assert isinstance(edited, scene)
+    if scene is event.ForumTopicEvent:
+        assert isinstance(received, event.GroupMessageEvent)
+        assert isinstance(edited, event.GroupEditedMessageEvent)
+        assert isinstance(edited, event.GroupChatEvent)
+    else:
+        assert not isinstance(received, event.ForumTopicEvent)
+        assert not isinstance(edited, event.ForumTopicEvent)
     for parsed in (received, edited, callback):
         assert parsed.get_user().id == 42
         assert parsed.get_session_id() == session
@@ -411,6 +431,8 @@ def test_message_context(key, extra, expected, session):
     assert isinstance(parsed, expected)
     assert parsed.get_plaintext() == "hello"
     assert parsed.get_session_id() == session
+    if payload["chat"]["type"] == "channel":
+        assert isinstance(parsed, event.ChannelEvent)
     if key == "guest_message":
         assert parsed.get_target() == GuestTarget("q")
 
