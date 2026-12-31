@@ -2,13 +2,18 @@ from typing_extensions import override
 
 from .. import model
 from .base import Event, ChatTarget, GuestTarget
+from .notice import ServiceMessageEvent
 from ..message import Message
 
 
-class _ChatMessageEvent(Event, model.Message):
-    @property
+class BaseMessageEvent(Event, model.Message):
+    """新消息和编辑消息的共同基类。"""
+
+    message: Message
+    original_message: Message
+
     @override
-    def _sender(self) -> model.User | None:
+    def get_user(self) -> model.User | None:
         return self.from_
 
     @override
@@ -19,15 +24,7 @@ class _ChatMessageEvent(Event, model.Message):
 
     @override
     def get_session_id(self) -> str:
-        session = ChatTarget.from_message(self).session_id(
-            self.chat.type, self.from_, self.sender_chat
-        )
-        return f"guest_{session}" if self.guest_query_id else session
-
-
-class _MessageEvent(_ChatMessageEvent):
-    message: Message
-    original_message: Message
+        return ChatTarget.message_session_id(self)
 
     @classmethod
     @override
@@ -38,8 +35,6 @@ class _MessageEvent(_ChatMessageEvent):
 
     @classmethod
     def from_message(cls, source: model.Message) -> Event:
-        from .notice import ServiceMessageEvent
-
         for key in source.model_fields_set:
             service = ServiceMessageEvent._service_events.get(key)
             if service is not None and vars(source)[key] is not None:
@@ -68,7 +63,7 @@ class _MessageEvent(_ChatMessageEvent):
         )
 
 
-class MessageEvent(_MessageEvent):
+class MessageEvent(BaseMessageEvent):
     _update_field = "message"
     _type = _name = "message"
     _tome: bool = False
@@ -113,7 +108,7 @@ class GuestMessageEvent(MessageEvent):
         return GuestTarget(self.guest_query_id) if self.guest_query_id else None
 
 
-class EditedMessageEvent(_MessageEvent):
+class EditedMessageEvent(BaseMessageEvent):
     _update_field = "edited_message"
     _type = "edit_message"
     _name = "edited_message"

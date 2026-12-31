@@ -10,6 +10,7 @@ from .inline import ChosenInlineResultEvent as ChosenInlineResultEvent
 from .notice import GiftEvent as GiftEvent
 from .notice import PollEvent as PollEvent
 from .notice import NoticeEvent as NoticeEvent
+from .notice import ChatNoticeEvent as ChatNoticeEvent
 from .notice import ChatSharedEvent as ChatSharedEvent
 from .notice import PollAnswerEvent as PollAnswerEvent
 from .notice import UniqueGiftEvent as UniqueGiftEvent
@@ -85,6 +86,7 @@ from .notice import (
     MessageAutoDeleteTimerChangedEvent as MessageAutoDeleteTimerChangedEvent,
 )
 from .message import MessageEvent as MessageEvent
+from .message import BaseMessageEvent as BaseMessageEvent
 from .message import ChannelPostEvent as ChannelPostEvent
 from .message import GroupMessageEvent as GroupMessageEvent
 from .message import GuestMessageEvent as GuestMessageEvent

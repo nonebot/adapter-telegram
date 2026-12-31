@@ -2,7 +2,7 @@ from typing import Self, ClassVar
 from dataclasses import dataclass
 from typing_extensions import override
 
-from pydantic import Field, BaseModel
+from pydantic import BaseModel
 
 from nonebot.utils import escape_tag
 from nonebot.adapters import Event as BaseEvent
@@ -37,6 +37,14 @@ class ChatTarget:
             direct_messages_topic_id=topic.topic_id if topic else None,
             business_connection_id=message.business_connection_id,
         )
+
+    @classmethod
+    def message_session_id(cls, message: model.Message) -> str:
+        """访客消息按原聊天和发送方划分会话，回复时才使用访客查询 ID。"""
+        session = cls.from_message(message).session_id(
+            message.chat.type, message.from_, message.sender_chat
+        )
+        return f"guest_{session}" if message.guest_query_id else session
 
     def session_id(
         self,
@@ -86,7 +94,7 @@ class Event(BaseEvent):
     @staticmethod
     def from_update(update: model.Update | dict[str, object]) -> "Event":
         """直接使用轮询返回的 Update，或校验 Webhook 收到的字典。"""
-        from .message import _MessageEvent
+        from .message import BaseMessageEvent
 
         raw = None
         if isinstance(update, dict):
@@ -99,7 +107,7 @@ class Event(BaseEvent):
             payload = vars(update)[key]
             if payload is None:
                 continue
-            if issubclass(event_type, _MessageEvent):
+            if issubclass(event_type, BaseMessageEvent):
                 event = event_type.from_message(payload)
             else:
                 event = event_type._from_payload(payload)
@@ -153,14 +161,14 @@ class Event(BaseEvent):
             return f"{self.get_event_name()} @[Chat {target.chat_id}]"
         return self.get_event_name()
 
-    @property
-    def _sender(self) -> model.User | None:
+    def get_user(self) -> model.User | None:
+        """返回触发事件的 Telegram 用户。以聊天身份操作等场景可能没有用户。"""
         return None
 
     @override
     def get_user_id(self) -> str:
-        if sender := self._sender:
-            return str(sender.id)
+        if user := self.get_user():
+            return str(user.id)
         raise ValueError("Event has no user!")
 
     @override
@@ -181,12 +189,3 @@ class Event(BaseEvent):
             text = escape_tag(repr(segment))
             parts.append(text if segment.type == "text" else f"<le>{text}</le>")
         return "".join(parts)
-
-
-class _FromUserEvent(Event):
-    from_: model.User = Field(alias="from")
-
-    @property
-    @override
-    def _sender(self) -> model.User:
-        return self.from_
