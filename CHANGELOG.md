@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 请求与连接管理
 
+- Telegram API 失败时保留 `error_code`、`description` 和 `parameters`，可直接读取 `retry_after` 和 `migrate_to_chat_id`。限流（429）和冲突（409）改为抛出 `ActionFailed`，长轮询会按 `retry_after` 等待后继续。
+- 空响应和格式异常统一抛出 `NetworkError`，可通过 `status_code` 查看 HTTP 状态码。详见[处理 API 异常](./MANUAL.md#处理-api-异常)。
 - `request.py` 负责请求编码和响应解析，`upload.py` 为 `InputFile` 提供附件序列化和文件读取，继续通过 NoneBot Driver 发送请求。
 - JSON 请求保留数字、布尔值、数组和对象的原生类型。上传文件时使用 multipart 表单，协议模型中的 `InputFile` 字段自动生成 `attach://` 引用。
 - 由 NoneBot Driver 管理轮询和事件处理任务。关闭时，适配器会断开每个机器人的连接，纯 Webhook 和混合模式下的后台任务都会随 Driver 退出。

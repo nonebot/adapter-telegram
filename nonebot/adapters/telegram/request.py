@@ -1,12 +1,13 @@
-import json
+from typing import Literal, Annotated
 from collections.abc import Mapping
 
-from pydantic import JsonValue
+from pydantic import Field, BaseModel, JsonValue, TypeAdapter, ValidationError
 from pydantic_core import to_json, to_jsonable_python
 
 from nonebot.utils import UNSET
 from nonebot.drivers import DEFAULT_TIMEOUT, Request, Timeout, Response
 
+from .model import ResponseParameters
 from .config import BotConfig
 from .upload import Uploads, read_file, is_input_file
 from .exception import ActionFailed, NetworkError, ApiNotAvailable
@@ -62,14 +63,38 @@ async def build_request(
     )
 
 
+class ApiSuccess(BaseModel):
+    ok: Literal[True]
+    result: object
+
+
+class ApiFailure(BaseModel):
+    ok: Literal[False]
+    error_code: int | None = None
+    description: str | None = None
+    parameters: ResponseParameters | None = None
+
+
+_response = TypeAdapter(Annotated[ApiSuccess | ApiFailure, Field(discriminator="ok")])
+
+
 def parse_response(response: Response) -> object:
-    """提取 Telegram API 的返回值，保留 NoneBot Hook 处理前的原始数据。"""
-    if not response.content:
-        raise ValueError("Empty response")
-    if 200 <= response.status_code < 300:
-        return json.loads(response.content)["result"]
-    if 400 <= response.status_code < 404:
-        raise ActionFailed(json.loads(response.content)["description"])
-    if response.status_code == 404:
-        raise ApiNotAvailable
-    raise NetworkError(f"Received unexpected {response.status_code} {response.content}")
+    """解析 Telegram 响应外层，保留原始 result 供 NoneBot Hook 使用。"""
+    status = response.status_code
+    try:
+        body = _response.validate_json(response.content or b"")
+    except ValidationError as exc:
+        if status == 404:
+            raise ApiNotAvailable from exc
+        raise NetworkError("Invalid Telegram response", status_code=status) from exc
+
+    if isinstance(body, ApiFailure):
+        error = (
+            ApiNotAvailable if body.error_code == 404 or status == 404 else ActionFailed
+        )
+        raise error(
+            body.description, error_code=body.error_code, parameters=body.parameters
+        )
+    if not 200 <= status < 300:
+        raise NetworkError("Unexpected HTTP status", status_code=status)
+    return body.result

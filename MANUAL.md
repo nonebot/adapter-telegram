@@ -42,6 +42,30 @@ await bot.send_message(**params)
 - 回复消息使用 `Reply(message_id)` 或 `reply_parameters=ReplyParameters(message_id=...)`。投票的正确选项改用 `correct_option_ids` 列表。
 - 接收访客消息时，`bot.send(event, "你好")` 会通过 `answerGuestQuery` 回答。其他结果类型可以直接用 `bot.answer_guest_query(guest_query_id=..., result=...)`。
 
+## 处理 API 异常
+
+从 `nonebot.adapters.telegram.exception` 导入异常类。生成的方法和 `bot.call_api()` 使用同一套异常，`on_called_api` Hook 也能拿到对应的异常对象。
+
+- `ActionFailed`：Telegram 返回 `ok: false`，例如请求冲突（409）或限流（429）。`error_code` 和 `description` 保留 Telegram 的错误码和说明，`parameters` 为 `ResponseParameters` 或 `None`。
+- `ApiNotAvailable`：API 端点（404）或当前发送方式不可用。可用 `ApiError` 一起捕获 `ActionFailed` 和 `ApiNotAvailable`。
+- `NetworkError`：HTTP 请求失败、响应为空或响应格式异常。收到 HTTP 响应时可读取 `status_code`，连接失败时可通过 `__cause__` 查看原始异常。
+
+`retry_after` 和 `migrate_to_chat_id` 可以直接从异常读取。普通 API 调用由插件决定是否重试，适配器的长轮询收到 `retry_after` 时会按指定秒数等待，再从原来的偏移量继续。
+
+```python
+from nonebot.adapters.telegram.exception import ActionFailed
+
+try:
+    await bot.send_message(chat_id=chat_id, text="你好")
+except ActionFailed as exc:
+    if exc.retry_after is not None:
+        print(f"请在 {exc.retry_after} 秒后重试")
+    elif exc.migrate_to_chat_id is not None:
+        print(f"群组已迁移，请更新聊天 ID 为 {exc.migrate_to_chat_id}")
+    else:
+        raise
+```
+
 ## 事件和回复目标
 
 轮询和 Webhook 都通过 `Event.from_update(update)` 构造事件，支持 `model.Update` 和原始更新字典。`Event.parse_event(raw)` 仍可用于解析字典。事件类继续从 `nonebot.adapters.telegram.event` 导入。
@@ -242,4 +266,4 @@ nb run
 - 点击按钮后如何用 `got` 继续提问？
   当 `CallbackQueryEvent` 带有 `message` 时，`got` 会在原聊天中发送提示，群聊里由点击按钮的用户在同一话题中回复。对于仅带 `inline_message_id` 的回调，Telegram 未提供聊天地址，可用 `bot.answer_callback_query(callback_query_id=event.id, text="...")` 回应点击。
 - 日志里有一堆 NetworkError 怎么办？  
-  请检查你的网络环境。
+  请检查网络、代理和自建 API 服务的响应，参见[处理 API 异常](#处理-api-异常)。

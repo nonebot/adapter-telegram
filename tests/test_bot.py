@@ -155,37 +155,103 @@ async def test_get_updates_request(app: App, config: BotConfig, expected_url: st
     assert timeout.total == DEFAULT_TIMEOUT.total
 
 
-async def test_api_error_mapping(app: App, monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.parametrize(
+    ("status", "code", "description", "parameters"),
+    [
+        (403, None, "Forbidden", None),
+        (409, 409, "Conflict", None),
+        (429, 429, "Too Many Requests", {"retry_after": 17}),
+        (400, 400, "Chat migrated", {"migrate_to_chat_id": -1001234567890}),
+        (200, 400, "Bad Request", None),
+        (500, 500, "Internal Server Error", None),
+    ],
+)
+async def test_api_error_mapping(
+    monkeypatch: pytest.MonkeyPatch, status, code, description, parameters
+):
     import nonebot
     from nonebot.drivers import Response
+    from nonebot.exception import ActionFailed as BaseActionFailed
     from nonebot.adapters.telegram.bot import Bot
-    from nonebot.adapters.telegram.exception import (
-        ActionFailed,
-        NetworkError,
-        ApiNotAvailable,
-    )
+    from nonebot.adapters.telegram.model import ResponseParameters
+    from nonebot.adapters.telegram.exception import ActionFailed
 
     adapter = Adapter(nonebot.get_driver())
     bot = Bot(adapter, "123", config=bot_config)
-    responses = iter(
-        [
-            Response(403, content=b'{"ok":false,"description":"Forbidden"}'),
-            Response(404, content=b'{"ok":false,"description":"Not Found"}'),
-            Response(502, content=b"Bad Gateway"),
-        ]
-    )
+    payload = {"ok": False, "description": description}
+    if code is not None:
+        payload["error_code"] = code
+    if parameters is not None:
+        payload["parameters"] = parameters
 
     async def request(setup):
-        return next(responses)
+        return Response(status, content=json.dumps(payload).encode())
+
+    failures = []
+
+    async def on_called(bot, exception, api, data, result):
+        failures.append((api, exception, result))
 
     monkeypatch.setattr(adapter, "request", request)
+    monkeypatch.setattr(Bot, "_called_api_hook", {on_called})
     with pytest.raises(ActionFailed) as error:
+        await bot.send_message(chat_id=42, text="hello")
+    exc = error.value
+    assert isinstance(exc, BaseActionFailed)
+    assert exc.adapter_name == "Telegram"
+    assert exc.error_code == code
+    assert exc.description == description
+    assert failures == [("sendMessage", exc, None)]
+    if parameters is None:
+        assert exc.parameters is None
+        assert exc.retry_after is None
+        assert exc.migrate_to_chat_id is None
+    else:
+        assert isinstance(exc.parameters, ResponseParameters)
+        assert exc.retry_after == parameters.get("retry_after")
+        assert exc.migrate_to_chat_id == parameters.get("migrate_to_chat_id")
+
+
+async def test_unavailable_api_and_network_errors(monkeypatch: pytest.MonkeyPatch):
+    import nonebot
+    from nonebot.drivers import Response
+    from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.exception import NetworkError, ApiNotAvailable
+
+    adapter = Adapter(nonebot.get_driver())
+    bot = Bot(adapter, "123", config=bot_config)
+    timeout = TimeoutError("connection timed out")
+
+    async def request(setup):
+        if setup.url.name == "unknownMethod":
+            return Response(
+                404, content=b'{"ok":false,"error_code":404,"description":"Not Found"}'
+            )
+        raise timeout
+
+    monkeypatch.setattr(adapter, "request", request)
+    with pytest.raises(ApiNotAvailable) as error:
+        await bot.call_api("unknownMethod")
+    assert error.value.error_code == 404
+    assert error.value.description == "Not Found"
+    with pytest.raises(NetworkError) as failure:
         await bot.get_me()
-    assert error.value.description == "Forbidden"
-    with pytest.raises(ApiNotAvailable):
-        await bot.get_me()
-    with pytest.raises(NetworkError, match="502"):
-        await bot.get_me()
+    assert failure.value.status_code is None
+    assert failure.value.__cause__ is timeout
+
+
+@pytest.mark.parametrize(
+    ("status", "content"),
+    [(502, b"Bad Gateway"), (200, None), (200, b'{"ok":true}')],
+)
+def test_invalid_api_response(status, content):
+    from nonebot.drivers import Response
+    from nonebot.adapters.telegram.request import parse_response
+    from nonebot.adapters.telegram.exception import NetworkError
+
+    with pytest.raises(NetworkError, match=str(status)) as error:
+        parse_response(Response(status, content=content))
+    assert error.value.status_code == status
 
 
 @pytest.mark.asyncio
@@ -328,7 +394,8 @@ async def test_update_delivery(app: App, monkeypatch: pytest.MonkeyPatch):
     import nonebot
     from nonebot.drivers import Request
     from nonebot.adapters.telegram.bot import Bot
-    from nonebot.adapters.telegram.model import Update, BotFullInfo
+    from nonebot.adapters.telegram.model import Update, BotFullInfo, ResponseParameters
+    from nonebot.adapters.telegram.exception import ActionFailed
 
     adapter = Adapter(nonebot.get_driver())
     bot = Bot(adapter, "123", config=bot_config)
@@ -343,7 +410,11 @@ async def test_update_delivery(app: App, monkeypatch: pytest.MonkeyPatch):
     }
     update = Update.model_validate(raw)
     offsets = []
+    delays = []
     events = asyncio.Queue()
+
+    async def sleep(seconds):
+        delays.append(seconds)
 
     async def call_api(bot, api, **params):
         if api == "getMe":
@@ -352,15 +423,23 @@ async def test_update_delivery(app: App, monkeypatch: pytest.MonkeyPatch):
             offsets.append(params.get("offset"))
             if len(offsets) == 1:
                 return [update]
+            if len(offsets) == 2:
+                raise ActionFailed(
+                    "Too Many Requests",
+                    error_code=429,
+                    parameters=ResponseParameters(retry_after=17),
+                )
             raise asyncio.CancelledError
         return True
 
     monkeypatch.setattr(adapter, "_call_api", call_api)
     monkeypatch.setattr(bot, "handle_event", events.put)
+    monkeypatch.setattr("anyio.sleep", sleep)
     with pytest.raises(asyncio.CancelledError):
         await adapter.poll(bot)
     assert bot.self_id not in adapter.bots
-    assert offsets == [None, 18]
+    assert offsets == [None, 18, 18]
+    assert delays == [17]
     polled = await asyncio.wait_for(events.get(), timeout=2)
     assert polled.telegram_model is update
 

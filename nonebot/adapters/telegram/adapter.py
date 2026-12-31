@@ -13,7 +13,7 @@ from .event import Event
 from .model import Update
 from .config import AdapterConfig
 from .request import build_request, parse_response
-from .exception import NetworkError
+from .exception import ActionFailed, NetworkError
 
 log = logger_wrapper("Telegram")
 
@@ -94,7 +94,8 @@ class Adapter(BaseAdapter):
                     )
                 except Exception as e:
                     log("ERROR", f"Get updates for bot {bot.self_id} failed", e)
-                    await anyio.sleep(5)
+                    retry_after = e.retry_after if isinstance(e, ActionFailed) else None
+                    await anyio.sleep(retry_after if retry_after is not None else 5)
                     continue
 
                 for update in updates:
