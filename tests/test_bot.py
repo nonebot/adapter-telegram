@@ -37,7 +37,7 @@ async def test_api_result_after_nonebot_hooks(
             True,
         )
         assert await bot.set_webhook(
-            url="https://example.org", drop_pending_updates=False
+            url="https://example.org", ip_address=None, drop_pending_updates=False
         )
 
         ctx.should_call_api("futureMethod", {}, {"name": "raw"})
@@ -75,9 +75,12 @@ async def test_generated_union_results(app: App):
 async def test_generated_method_signature_and_raw_endpoint(
     monkeypatch: pytest.MonkeyPatch,
 ):
+    from typing import Unpack, get_type_hints
+
     import nonebot
     from nonebot.drivers import Response
     from nonebot.adapters.telegram.bot import Bot
+    from nonebot.adapters.telegram.params import GetFileParams, SendMessageParams
 
     adapter = Adapter(nonebot.get_driver())
     bot = Bot(adapter, "123", config=bot_config)
@@ -90,8 +93,11 @@ async def test_generated_method_signature_and_raw_endpoint(
         )
 
     monkeypatch.setattr(adapter, "request", request)
-    with pytest.raises(TypeError, match="file_id"):
-        await bot.get_file()
+    assert get_type_hints(bot.get_file)["kwargs"] == Unpack[GetFileParams]
+    assert GetFileParams.__required_keys__ == {"file_id"}
+    assert get_type_hints(bot.send_message)["kwargs"] == Unpack[SendMessageParams]
+    assert SendMessageParams.__required_keys__ == {"text"}
+    assert "chat_id" in SendMessageParams.__optional_keys__
     assert (await bot.get_file(file_id="x")).file_unique_id == "y"
     raw = {"file_id": "x", "file_unique_id": "y"}
     assert await bot.call_api("getFile", file_id="x") == raw

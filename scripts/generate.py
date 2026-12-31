@@ -1,4 +1,4 @@
-"""从 Telegram 官方 Bot API 文档生成模型和 NoneBot 的 API 方法。"""
+"""从 Telegram 官方 Bot API 文档生成模型、请求参数类型和 API 方法。"""
 
 import re
 import sys
@@ -168,7 +168,7 @@ ENUM_FIELDS = {
 }
 
 
-def declaration(owner: str, field: Field, defined: set[str]) -> str:
+def field_type(owner: str, field: Field) -> tuple[str, str]:
     name = field.name
     description = field.description
     annotation = " | ".join(map(python_type, field.types))
@@ -201,6 +201,12 @@ def declaration(owner: str, field: Field, defined: set[str]) -> str:
     if not field.required:
         annotation += " | None"
         default = "None"
+    return annotation, default
+
+
+def declaration(owner: str, field: Field, defined: set[str]) -> str:
+    name = field.name
+    annotation, default = field_type(owner, field)
     if keyword.iskeyword(name):
         default = f'Field({default + ", " if default else ""}alias="{name}")'
         name += "_"
@@ -283,8 +289,36 @@ def render_models(spec: Spec) -> str:
     return "\n".join(lines)
 
 
+def model_imports(spec: Spec, body: str) -> str:
+    names = set(re.findall(r"\b[A-Z]\w*", body)) & (
+        spec.types.keys() | {"ParseMode", "DiceEmoji", "ChatActionType"}
+    )
+    return f"from .model import ({', '.join(sorted(names))})\n" if names else ""
+
+
+def params_name(method: str) -> str:
+    return f"{method[0].upper()}{method[1:]}Params"
+
+
+def render_params(spec: Spec) -> str:
+    lines = []
+    for name, method in spec.methods.items():
+        if not method.fields:
+            continue
+        lines.append(f"class {params_name(name)}(TypedDict):")
+        for field in method.fields:
+            annotation, _ = field_type(name, field)
+            if not field.required:
+                annotation = f"NotRequired[{annotation}]"
+            lines.append(f"    {field.name}: {annotation}")
+    body = "\n".join(lines)
+    return (
+        "from typing import Literal, NotRequired, TypedDict\n"
+        f"{model_imports(spec, body)}\n{body}\n"
+    )
+
+
 def render_api(spec: Spec) -> str:
-    defined = spec.types.keys() | PRIMITIVES.keys()
     methods = []
     for name, method in spec.methods.items():
         snake = re.sub(r"[A-Z]", lambda m: "_" + m[0].lower(), name)
@@ -295,47 +329,29 @@ def render_api(spec: Spec) -> str:
             if model and not model.subtypes
             else f"_type_adapter({result}).validate_python"
         )
-        args = ["self, *," if method.fields else "self"]
-        required = []
-        optional = []
-        for field in method.fields:
-            param = declaration(name, field, defined) + ","
-            if field.name == "timeout":
-                param += "  # noqa: ASYNC109 - Telegram long polling parameter"
-            args.append(param)
-            if field.required:
-                required.append(field.name)
+        signature = "self"
+        call = f'"{name}"'
+        if method.fields:
+            signature += f", **kwargs: Unpack[params.{params_name(name)}]"
+            if any(not field.required for field in method.fields):
+                # Hook 仍然只接收实际参与请求的参数，保留 False、0 和空列表。
+                call += ", **{k: v for k, v in kwargs.items() if v is not None}"
             else:
-                optional.append(field.name)
-
-        signature = "\n".join(args) + "\n"
-        lines = [
-            f"    async def {snake}({signature}) -> {result}:",
-            f'        """{DOCS}#{name.lower()}"""',
-        ]
-        call = [f'"{name}"']
-        if optional:
-            initial = ", ".join(f'"{key}": {key}' for key in required)
-            lines.append(f"        params: dict[str, object] = {{{initial}}}")
-            for key in optional:
-                lines.append(f"        if {key} is not None:")
-                lines.append(f'            params["{key}"] = {key}')
-            call.append("**params")
-        else:
-            call.extend(f"{key}={key}" for key in required)
-        lines.append(f"        response = await self.call_api({', '.join(call)})")
-        lines.append(f"        return {validate}(response)")
-        methods.append("\n".join(lines))
+                call += ", **kwargs"
+        methods.append(
+            f"    async def {snake}({signature}) -> {result}:\n"
+            f'        """{DOCS}#{name.lower()}"""\n'
+            f"        response = await self.call_api({call})\n"
+            f"        return {validate}(response)"
+        )
     body = "\n\n".join(methods)
-    imports = set(re.findall(r"\b[A-Z]\w*", body)) & (
-        spec.types.keys() | {"ParseMode", "DiceEmoji", "ChatActionType"}
-    )
     return (
-        "from typing import Literal\n"
+        "from typing import Literal, Unpack\n"
         "from functools import cache\n"
         "from pydantic import TypeAdapter\n"
         "from nonebot.adapters import Bot as BaseBot\n"
-        f"from .model import ({', '.join(sorted(imports))})\n\n"
+        "from . import params\n"
+        f"{model_imports(spec, body)}\n"
         "_type_adapter = cache(TypeAdapter)\n\n"
         "class API(BaseBot):\n" + body + "\n"
     )
@@ -364,6 +380,7 @@ def main() -> None:
     spec = parse_document(response.raise_for_status().text)
     files = {
         PACKAGE / "model.py": render_models(spec),
+        PACKAGE / "params.py": render_params(spec),
         PACKAGE / "api.py": render_api(spec),
     }
     formatted = {

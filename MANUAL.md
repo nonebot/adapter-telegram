@@ -24,6 +24,19 @@ print(raw["file_unique_id"])
 
 两种调用都会执行 NoneBot API Hook。生成的方法在 Hook 执行完毕后解析结果。使用 `on_calling_api` 或 `on_called_api` 的插件请同步更新 `api` 判断，例如将 `api == "send_message"` 改为 `api == "sendMessage"`。尚未收录的新接口也可以通过 `bot.call_api()` 调用。
 
+需要分步构造参数时，可以从 `nonebot.adapters.telegram.params` 导入对应的 `TypedDict`。编辑器能补全参数名，Pyright 会检查必填项和参数类型：
+
+```python
+from nonebot.adapters.telegram.params import SendMessageParams
+
+params: SendMessageParams = {"chat_id": chat_id, "text": "你好"}
+if silent:
+    params["disable_notification"] = True
+await bot.send_message(**params)
+```
+
+带参数的方法在运行时使用 `**kwargs` 接收参数，必填项由静态类型检查器和 Telegram 服务端检查。可选参数传入 `None` 时，生成的方法会在执行 Hook 前省略该字段。
+
 - `bot.get_me()` 返回 `BotFullInfo`，机器人功能开关从 `User` 移至这里。适配器会识别 `active_usernames` 中的群聊指名命令。
 - `event.reply_to_message` 是 Telegram 的 `model.Message`，可以直接读取 `.text`、`.from_` 等字段。`event.telegram_model` 保留原始 `Update` 的结构。
 - 回复消息使用 `Reply(message_id)` 或 `reply_parameters=ReplyParameters(message_id=...)`。投票的正确选项改用 `correct_option_ids` 列表。

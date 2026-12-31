@@ -12,9 +12,27 @@ from .upload import Uploads, read_file, is_input_file
 from .exception import ActionFailed, NetworkError, ApiNotAvailable
 
 
-def encode_params(
+async def build_request(
+    config: BotConfig,
+    api: str,
     data: Mapping[str, object],
-) -> tuple[dict[str, JsonValue], Uploads]:
+    *,
+    proxy: str | None,
+) -> Request:
+    """构造 Telegram Bot API 请求。"""
+    test = "/test" if config.is_test else ""
+    url = f"{config.api_server}bot{config.token}{test}/{api}"
+    timeout = UNSET
+    if api == "getUpdates":
+        wait = data.get("timeout")
+        if isinstance(wait, int | float) and not isinstance(wait, bool):
+            # HTTP 读取超时需要覆盖 Telegram 服务端的长轮询等待时间。
+            timeout = Timeout(
+                total=DEFAULT_TIMEOUT.total,
+                connect=DEFAULT_TIMEOUT.connect,
+                read=wait + 5.0,
+            )
+
     params: dict[str, JsonValue] = {}
     uploads = Uploads()
     for key, value in data.items():
@@ -27,40 +45,17 @@ def encode_params(
                 value, by_alias=True, exclude_none=True, context=uploads
             )
 
-    # 嵌套附件也会触发 multipart，遍历完所有参数后再编码表单字段。
-    if uploads:
-        for key, param in params.items():
-            if not isinstance(param, str):
-                params[key] = to_json(param).decode()
-    return params, uploads
+    if not uploads:
+        return Request("POST", url, json=params, timeout=timeout, proxy=proxy)
 
-
-async def build_request(
-    config: BotConfig,
-    api: str,
-    data: Mapping[str, object],
-    *,
-    proxy: str | None,
-) -> Request:
-    """构造 Telegram Bot API 请求。"""
-    test = "/test" if config.is_test else ""
-    timeout = UNSET
-    if api == "getUpdates":
-        wait = data.get("timeout")
-        if isinstance(wait, int | float) and not isinstance(wait, bool):
-            # HTTP 读取超时需要覆盖 Telegram 服务端的长轮询等待时间。
-            timeout = Timeout(
-                total=DEFAULT_TIMEOUT.total,
-                connect=DEFAULT_TIMEOUT.connect,
-                read=wait + 5.0,
-            )
-
-    params, uploads = encode_params(data)
+    # 模型序列化时也可能产生附件，收集完毕后再编码表单字段。
+    for key, value in params.items():
+        if not isinstance(value, str):
+            params[key] = to_json(value).decode()
     return Request(
         "POST",
-        f"{config.api_server}bot{config.token}{test}/{api}",
-        data=params if uploads else None,
-        json=None if uploads else params,
+        url,
+        data=params,
         files={name: await read_file(name, file) for name, file in uploads.items()},
         timeout=timeout,
         proxy=proxy,
