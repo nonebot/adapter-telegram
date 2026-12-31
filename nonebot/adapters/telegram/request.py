@@ -7,10 +7,10 @@ from pydantic_core import to_json, to_jsonable_python
 from nonebot.utils import UNSET
 from nonebot.drivers import DEFAULT_TIMEOUT, Request, Timeout, Response
 
+from . import exception
 from .model import ResponseParameters
 from .config import BotConfig
 from .upload import Uploads, read_file, is_input_file
-from .exception import ActionFailed, NetworkError, ApiNotAvailable
 
 
 async def build_request(
@@ -74,6 +74,36 @@ class ApiFailure(BaseModel):
     description: str | None = None
     parameters: ResponseParameters | None = None
 
+    def to_exception(self, status: int) -> exception.ApiError:
+        code = self.error_code if self.error_code is not None else status
+        error: exception.ApiError
+        match code, self.parameters:
+            case _ if status == 404 or code == 404:
+                error = exception.ApiNotAvailable(self.description)
+            case _, ResponseParameters(retry_after=int() as seconds):
+                error = exception.RetryAfter(self.description, retry_after=seconds)
+            case _, ResponseParameters(migrate_to_chat_id=int() as chat_id):
+                error = exception.ChatMigrated(
+                    self.description, migrate_to_chat_id=chat_id
+                )
+            case 400, _:
+                error = exception.BadRequest(self.description)
+            case 401, _:
+                error = exception.Unauthorized(self.description)
+            case 403, _:
+                error = exception.Forbidden(self.description)
+            case 409, _:
+                error = exception.Conflict(self.description)
+            case 429, _:
+                error = exception.TooManyRequests(self.description)
+            case _ if 500 <= code < 600:
+                error = exception.ServerError(self.description)
+            case _:
+                error = exception.ActionFailed(self.description)
+        error.error_code = self.error_code
+        error.parameters = self.parameters
+        return error
+
 
 _response = TypeAdapter(Annotated[ApiSuccess | ApiFailure, Field(discriminator="ok")])
 
@@ -85,16 +115,13 @@ def parse_response(response: Response) -> object:
         body = _response.validate_json(response.content or b"")
     except ValidationError as exc:
         if status == 404:
-            raise ApiNotAvailable from exc
-        raise NetworkError("Invalid Telegram response", status_code=status) from exc
+            raise exception.ApiNotAvailable from exc
+        raise exception.NetworkError(
+            "Invalid Telegram response", status_code=status
+        ) from exc
 
     if isinstance(body, ApiFailure):
-        error = (
-            ApiNotAvailable if body.error_code == 404 or status == 404 else ActionFailed
-        )
-        raise error(
-            body.description, error_code=body.error_code, parameters=body.parameters
-        )
+        raise body.to_exception(status)
     if not 200 <= status < 300:
-        raise NetworkError("Unexpected HTTP status", status_code=status)
+        raise exception.NetworkError("Unexpected HTTP status", status_code=status)
     return body.result

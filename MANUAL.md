@@ -46,25 +46,32 @@ await bot.send_message(**params)
 
 从 `nonebot.adapters.telegram.exception` 导入异常类。生成的方法和 `bot.call_api()` 使用同一套异常，`on_called_api` Hook 也能拿到对应的异常对象。
 
-- `ActionFailed`：Telegram 返回 `ok: false`，例如请求冲突（409）或限流（429）。`error_code` 和 `description` 保留 Telegram 的错误码和说明，`parameters` 为 `ResponseParameters` 或 `None`。
-- `ApiNotAvailable`：API 端点（404）或当前发送方式不可用。可用 `ApiError` 一起捕获 `ActionFailed` 和 `ApiNotAvailable`。
-- `NetworkError`：HTTP 请求失败、响应为空或响应格式异常。收到 HTTP 响应时可读取 `status_code`，连接失败时可通过 `__cause__` 查看原始异常。
+Telegram 返回操作失败时，可以按类型捕获。以下异常都继承 `ActionFailed`：
 
-`retry_after` 和 `migrate_to_chat_id` 可以直接从异常读取。普通 API 调用由插件决定是否重试，适配器的长轮询收到 `retry_after` 时会按指定秒数等待，再从原来的偏移量继续。
+| 异常 | 含义 |
+| --- | --- |
+| `BadRequest` | 请求无效（400）。群组升级为超级群时，抛出子类 `ChatMigrated`，可读取新聊天 ID `migrate_to_chat_id`。 |
+| `Unauthorized` | 机器人身份验证失败（401）。 |
+| `Forbidden` | 机器人无权执行该操作（403）。 |
+| `Conflict` | 请求冲突（409），例如多个客户端同时拉取更新。 |
+| `TooManyRequests` | 触发限流（429）。Telegram 指定等待时间时，抛出子类 `RetryAfter`，可读取等待秒数 `retry_after`。 |
+| `ServerError` | Telegram 服务端错误（5xx）。 |
 
 ```python
-from nonebot.adapters.telegram.exception import ActionFailed
+from nonebot.adapters.telegram.exception import RetryAfter, ChatMigrated
 
 try:
     await bot.send_message(chat_id=chat_id, text="你好")
-except ActionFailed as exc:
-    if exc.retry_after is not None:
-        print(f"请在 {exc.retry_after} 秒后重试")
-    elif exc.migrate_to_chat_id is not None:
-        print(f"群组已迁移，请更新聊天 ID 为 {exc.migrate_to_chat_id}")
-    else:
-        raise
+except RetryAfter as exc:
+    print(f"请在 {exc.retry_after} 秒后重试")
+except ChatMigrated as exc:
+    print(f"群组已迁移，请更新聊天 ID 为 {exc.migrate_to_chat_id}")
 ```
+
+普通 API 调用由插件决定是否重试。长轮询遇到 `RetryAfter` 时会按指定秒数等待，再从原来的偏移量继续。
+
+- 其他 Telegram 操作错误抛出 `ActionFailed`。API 端点（404）或当前发送方式不可用时抛出 `ApiNotAvailable`。两者都继承 `ApiError`，保留 Telegram 返回的 `error_code`、`description` 和 `parameters`（`ResponseParameters` 或 `None`）。
+- HTTP 请求失败、响应为空或格式异常时抛出 `NetworkError`。收到 HTTP 响应时可读取 `status_code`，连接失败时可通过 `__cause__` 查看原始异常。
 
 ## 事件和回复目标
 
