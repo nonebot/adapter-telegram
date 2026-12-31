@@ -218,11 +218,10 @@ def render_models(spec: Spec) -> str:
     actions = literal(re.findall(r"\b([a-z_]+) (?:for |or )", action.description))
     lines = [
         "from typing import Annotated, Literal",
-        "from pathlib import Path",
         "from typing_extensions import TypeAliasType",
         "from pydantic import BaseModel, ConfigDict, Field",
+        "from .upload import InputFile as InputFile",
         'ParseMode = Literal["MarkdownV2", "Markdown", "HTML"]',
-        "InputFile = bytes | Path | tuple[str, bytes]",
         f"DiceEmoji = {emoji}",
         f"ChatActionType = {actions}",
     ]

@@ -1,12 +1,12 @@
 # Telegram Bot API 10.5，由 scripts/generate.py 生成。
 from typing import Literal, Annotated
-from pathlib import Path
 from typing_extensions import TypeAliasType
 
 from pydantic import Field, BaseModel, ConfigDict
 
+from .upload import InputFile as InputFile
+
 ParseMode = Literal["MarkdownV2", "Markdown", "HTML"]
-InputFile = bytes | Path | tuple[str, bytes]
 DiceEmoji = Literal["🎲", "🎯", "🏀", "⚽", "🎳", "🎰"]
 ChatActionType = Literal[
     "typing",

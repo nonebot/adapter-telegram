@@ -8,6 +8,7 @@ from nonebot.drivers import Request, Response
 from nonebot.adapters.telegram import Bot, Adapter
 from nonebot.adapters.telegram.model import InputMediaVideo, InputRichMessage
 from nonebot.adapters.telegram.config import BotConfig
+from nonebot.adapters.telegram.upload import Uploads
 
 
 @pytest.fixture
@@ -70,6 +71,22 @@ async def test_direct_files_and_paths(uploads, tmp_path: Path):
     assert request.json == {"sticker": str(path)}
 
 
+def test_input_file_serialization_is_scoped_to_the_request():
+    path = Path("clip.mp4")
+    video = InputMediaVideo(
+        media=path, thumbnail=("cover.jpg", b"\xff"), cover=str(path)
+    )
+    files = Uploads()
+    encoded = video.model_dump(mode="json", context=files, exclude_none=True)
+    assert encoded["cover"] == str(path)
+    assert len(files) == 2
+    plain = video.model_dump()
+    for key, file in (("media", path), ("thumbnail", ("cover.jpg", b"\xff"))):
+        assert encoded[key].startswith("attach://")
+        assert files[encoded[key].removeprefix("attach://")] == file
+        assert plain[key] == file
+
+
 async def test_nested_path_and_remote_id_are_distinct(uploads, tmp_path: Path):
     path = tmp_path / "clip.mp4"
     path.write_bytes(b"clip")
@@ -89,12 +106,13 @@ async def test_reusable_media_with_duplicate_filenames(uploads, tmp_path: Path):
     video = InputMediaVideo(
         media=("same.mp4", b"video"), thumbnail=b"image", caption=str(path)
     )
-    photo = {"type": "photo", "media": ("same.mp4", b"other")}
+    photo = {"type": "photo", "media": ("same.mp4", b"other"), "caption": None}
     for _ in range(2):
         request = await uploads("send_media_group", chat_id=1, media=[video, photo])
         first, second = json.loads(request.data["media"])
         assert first["caption"] == str(path)
         assert first["type"] == "video"
+        assert "caption" not in second
         files = dict(request.files)
         assert len(files) == 3
         for ref, content in (
@@ -123,7 +141,8 @@ async def test_remote_media_stays_json(uploads):
     }
 
 
-async def test_nested_rich_message(uploads):
+@pytest.mark.parametrize("as_model", [True, False])
+async def test_nested_rich_message(uploads, as_model):
     rich_message = {
         "blocks": [
             {
@@ -141,9 +160,9 @@ async def test_nested_rich_message(uploads):
             }
         ]
     }
-    request = await uploads(
-        "send_rich_message", rich_message=InputRichMessage.model_validate(rich_message)
-    )
+    if as_model:
+        rich_message = InputRichMessage.model_validate(rich_message)
+    request = await uploads("send_rich_message", rich_message=rich_message)
     blocks = json.loads(request.data["rich_message"])["blocks"]
     video = blocks[0]["blocks"][0]["video"]
     assert video["media"] == "file-id"

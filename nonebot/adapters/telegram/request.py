@@ -1,60 +1,60 @@
 import json
-from typing import TypeGuard
-from pathlib import Path
+from typing import Annotated
 from collections.abc import Mapping
+from typing_extensions import TypeAliasType
 
-import anyio
-from pydantic import BaseModel, JsonValue
-from pydantic_core import to_json, to_jsonable_python
+from pydantic import (
+    JsonValue,
+    TypeAdapter,
+    WrapSerializer,
+    SerializationInfo,
+    SerializerFunctionWrapHandler,
+)
+from pydantic_core import to_json
 
 from nonebot.utils import UNSET
 from nonebot.drivers import DEFAULT_TIMEOUT, Request, Timeout, Response
 
-from .model import InputFile
 from .config import BotConfig
+from .upload import Uploads, read_file, is_input_file, serialize_file
 from .exception import ActionFailed, NetworkError, ApiNotAvailable
 
 
-def is_input_file(value: object) -> TypeGuard[InputFile]:
-    return isinstance(value, bytes | Path) or (
-        isinstance(value, tuple)
-        and len(value) == 2
-        and isinstance(value[0], str)
-        and isinstance(value[1], bytes)
-    )
-
-
-def _encode_nested(value: object, uploads: dict[str, InputFile]) -> JsonValue:
-    if value is None or isinstance(value, str | int | float):
-        return value
-    if isinstance(value, BaseModel):
-        value = value.model_dump(by_alias=True, exclude_none=True)
+def _serialize_param(
+    value: object, handler: SerializerFunctionWrapHandler, info: SerializationInfo
+) -> object:
     if isinstance(value, dict):
-        return {
-            k: _encode_nested(v, uploads) for k, v in value.items() if v is not None
-        }
-    if isinstance(value, list):
-        return [_encode_nested(item, uploads) for item in value]
-    if is_input_file(value):
-        # 引用 multipart 字段名，允许多个附件使用相同文件名。
-        part = f"upload{len(uploads)}"
-        uploads[part] = value
-        return f"attach://{part}"
-    return to_jsonable_python(value)
+        # exclude_none 仅作用于模型字段，原始字典也沿用相同规则。
+        return handler({k: v for k, v in value.items() if v is not None})
+    return serialize_file(value, handler, info)
+
+
+# call_api 允许原始字典、列表和 Telegram 模型混用。
+_Param = TypeAliasType(
+    "_Param",
+    Annotated[
+        dict[str, "_Param"] | list["_Param"] | object,
+        WrapSerializer(_serialize_param),
+    ],
+)
+# Pydantic 2.7 通过底层 serializer 传入 context。
+_param_serializer = TypeAdapter(_Param).serializer
 
 
 def encode_params(
     data: Mapping[str, object],
-) -> tuple[dict[str, JsonValue], dict[str, InputFile]]:
+) -> tuple[dict[str, JsonValue], Uploads]:
     params: dict[str, JsonValue] = {}
-    uploads: dict[str, InputFile] = {}
+    uploads = Uploads()
     for key, value in data.items():
         if value is None:
             continue
         if is_input_file(value):
             uploads[key] = value
         else:
-            params[key] = _encode_nested(value, uploads)
+            params[key] = _param_serializer.to_python(
+                value, mode="json", by_alias=True, exclude_none=True, context=uploads
+            )
 
     # 嵌套附件也会触发 multipart，遍历完所有参数后再编码表单字段。
     if uploads:
@@ -62,16 +62,6 @@ def encode_params(
             if not isinstance(param, str):
                 params[key] = to_json(param).decode()
     return params, uploads
-
-
-async def read_file(name: str, file: InputFile) -> tuple[str, bytes]:
-    if isinstance(file, Path):
-        return file.name, await anyio.Path(file).read_bytes()
-    if isinstance(file, bytes):
-        if file.startswith((b"GIF87a", b"GIF89a")):
-            name += ".gif"
-        return name, file
-    return file
 
 
 async def build_request(
