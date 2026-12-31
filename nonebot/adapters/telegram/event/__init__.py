@@ -10,6 +10,7 @@ from .inline import ChosenInlineResultEvent as ChosenInlineResultEvent
 from .notice import GiftEvent as GiftEvent
 from .notice import PollEvent as PollEvent
 from .notice import NoticeEvent as NoticeEvent
+from .notice import ChatNoticeEvent as ChatNoticeEvent
 from .notice import ChatSharedEvent as ChatSharedEvent
 from .notice import PollAnswerEvent as PollAnswerEvent
 from .notice import UniqueGiftEvent as UniqueGiftEvent
@@ -84,8 +85,13 @@ from .notice import (
 from .notice import (
     MessageAutoDeleteTimerChangedEvent as MessageAutoDeleteTimerChangedEvent,
 )
+from .message import ChannelEvent as ChannelEvent
 from .message import MessageEvent as MessageEvent
+from .message import GroupChatEvent as GroupChatEvent
+from .message import ForumTopicEvent as ForumTopicEvent
+from .message import BaseMessageEvent as BaseMessageEvent
 from .message import ChannelPostEvent as ChannelPostEvent
+from .message import PrivateChatEvent as PrivateChatEvent
 from .message import GroupMessageEvent as GroupMessageEvent
 from .message import GuestMessageEvent as GuestMessageEvent
 from .message import EditedMessageEvent as EditedMessageEvent
@@ -101,35 +107,3 @@ from .request import RequestEvent as RequestEvent
 from .request import ShippingQueryEvent as ShippingQueryEvent
 from .request import ChatJoinRequestEvent as ChatJoinRequestEvent
 from .request import PreCheckoutQueryEvent as PreCheckoutQueryEvent
-
-_UPDATE_EVENTS: dict[str, type[Event]] = {
-    "message": MessageEvent,
-    "edited_message": EditedMessageEvent,
-    "channel_post": ChannelPostEvent,
-    "edited_channel_post": EditedChannelPostEvent,
-    "business_connection": BusinessConnectionEvent,
-    "business_message": BusinessMessageEvent,
-    "edited_business_message": EditedBusinessMessageEvent,
-    "deleted_business_messages": BusinessMessagesDeletedEvent,
-    "guest_message": GuestMessageEvent,
-    "message_reaction": MessageReactionUpdatedEvent,
-    "message_reaction_count": MessageReactionCountUpdatedEvent,
-    "inline_query": InlineQueryEvent,
-    "chosen_inline_result": ChosenInlineResultEvent,
-    "callback_query": CallbackQueryEvent,
-    "widget_query": WidgetQueryEvent,
-    "shared_widget_query": SharedWidgetQueryEvent,
-    "shipping_query": ShippingQueryEvent,
-    "pre_checkout_query": PreCheckoutQueryEvent,
-    "purchased_paid_media": PaidMediaPurchasedEvent,
-    "poll": PollEvent,
-    "poll_answer": PollAnswerEvent,
-    "my_chat_member": MyChatMemberUpdatedEvent,
-    "chat_member": ChatMemberUpdatedEvent,
-    "chat_join_request": ChatJoinRequestEvent,
-    "chat_boost": ChatBoostUpdatedEvent,
-    "removed_chat_boost": ChatBoostRemovedEvent,
-    "managed_bot": ManagedBotUpdatedEvent,
-    "subscription": BotSubscriptionUpdatedEvent,
-    "stopped_message_generation": MessageGenerationStoppedEvent,
-}

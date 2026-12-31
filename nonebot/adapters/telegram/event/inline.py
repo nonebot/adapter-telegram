@@ -1,7 +1,7 @@
 from typing_extensions import override
 
 from .. import model
-from .base import Event, ChatTarget, _FromUserEvent
+from .base import Event, ChatTarget
 from ..message import Message
 
 
@@ -13,24 +13,39 @@ class InlineEvent(Event):
         return True
 
 
-class InlineQueryEvent(_FromUserEvent, InlineEvent, model.InlineQuery):
+class InlineQueryEvent(InlineEvent, model.InlineQuery):
+    _update_field = "inline_query"
     _name = "inline.query"
 
     @override
-    def get_message(self) -> Message:
-        return Message(self.query)
-
-
-class ChosenInlineResultEvent(_FromUserEvent, InlineEvent, model.ChosenInlineResult):
-    _name = "inline.chosen_result"
+    def get_user(self) -> model.User:
+        return self.from_
 
     @override
     def get_message(self) -> Message:
         return Message(self.query)
 
 
-class CallbackQueryEvent(_FromUserEvent, InlineEvent, model.CallbackQuery):
+class ChosenInlineResultEvent(InlineEvent, model.ChosenInlineResult):
+    _update_field = "chosen_inline_result"
+    _name = "inline.chosen_result"
+
+    @override
+    def get_user(self) -> model.User:
+        return self.from_
+
+    @override
+    def get_message(self) -> Message:
+        return Message(self.query)
+
+
+class CallbackQueryEvent(InlineEvent, model.CallbackQuery):
+    _update_field = "callback_query"
     _name = "inline.callback_query"
+
+    @override
+    def get_user(self) -> model.User:
+        return self.from_
 
     @property
     def chat(self) -> model.Chat | None:
@@ -77,8 +92,13 @@ class CallbackQueryEvent(_FromUserEvent, InlineEvent, model.CallbackQuery):
         return Message(self.data or self.game_short_name or "")
 
 
-class WidgetQueryEvent(_FromUserEvent, InlineEvent, model.WidgetQuery):
+class WidgetQueryEvent(InlineEvent, model.WidgetQuery):
+    _update_field = "widget_query"
     _name = "inline.widget_query"
+
+    @override
+    def get_user(self) -> model.User:
+        return self.from_
 
     @override
     def get_target(self) -> ChatTarget | None:
@@ -95,8 +115,13 @@ class WidgetQueryEvent(_FromUserEvent, InlineEvent, model.WidgetQuery):
         return Message(self.data)
 
 
-class SharedWidgetQueryEvent(_FromUserEvent, InlineEvent, model.SharedWidgetQuery):
+class SharedWidgetQueryEvent(InlineEvent, model.SharedWidgetQuery):
+    _update_field = "shared_widget_query"
     _name = "inline.shared_widget_query"
+
+    @override
+    def get_user(self) -> model.User:
+        return self.from_
 
     @override
     def get_message(self) -> Message:

@@ -28,6 +28,14 @@ await bot.set_my_settings(callback_query_mode="default")
 
 轮询和 Webhook 都通过 `Event.from_update(update)` 构造事件，支持 `model.Update` 和原始更新字典。`Event.parse_event(raw)` 仍可用于解析字典。事件类继续从 `nonebot.adapters.telegram.event` 导入。
 
+处理函数可以通过参数类型选择事件范围：
+
+- `BaseMessageEvent` 包含新消息 `MessageEvent` 和编辑消息 `EditedMessageEvent`，都提供 `message` 和 `original_message`。
+- 按聊天场景接收新消息和编辑消息，可用 `PrivateChatEvent`（私聊）、`GroupChatEvent`（群聊）、`ForumTopicEvent`（群内论坛话题）或 `ChannelEvent`（频道）。`ForumTopicEvent` 也属于 `GroupChatEvent`。业务消息和访客消息沿用专属事件类型。
+- `ChatNoticeEvent` 表示带有 `chat` 的顶层通知，例如群成员变动和消息反应。置顶、入群等通过消息传递的服务通知属于 `ServiceMessageEvent`。两者都属于 `NoticeEvent`。
+
+`event.get_user()` 返回触发事件的 `model.User`。以频道身份操作等没有对应用户的场景会返回 `None`，此时 `event.get_user_id()` 仍会抛出 `ValueError`。
+
 通常直接调用 `await bot.send(event, message)`。适配器会沿用原聊天、业务连接和话题。需要区分回复方式时，使用 `event.get_target()`：
 
 ```python

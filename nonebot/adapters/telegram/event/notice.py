@@ -2,34 +2,17 @@ from typing import ClassVar
 from typing_extensions import override
 
 from .. import model
-from .base import Event, ChatTarget, _FromUserEvent
-from .message import _ChatMessageEvent
+from .base import Event, ChatTarget, GuestTarget
 from ..message import Message
 
 
 class NoticeEvent(Event):
     _type = _name = "notice"
 
-    @property
-    @override
-    def _sender(self) -> model.User | None:
-        if isinstance(
-            self,
-            (
-                model.PollAnswer,
-                model.BusinessConnection,
-                model.MessageReactionUpdated,
-                model.ManagedBotUpdated,
-                model.BotSubscriptionUpdated,
-                ChatBoostUpdatedEvent,
-                ChatBoostRemovedEvent,
-            ),
-        ):
-            return self.user
-        return None
 
+class ChatNoticeEvent(NoticeEvent):
+    """带有聊天上下文的顶层通知。"""
 
-class _ChatNotice(NoticeEvent):
     chat: model.Chat
 
     @override
@@ -38,15 +21,39 @@ class _ChatNotice(NoticeEvent):
 
     @override
     def get_session_id(self) -> str:
-        return self.get_target().session_id(self.chat.type, self._sender)
+        return self.get_target().session_id(self.chat.type, self.get_user())
 
 
-class ServiceMessageEvent(_ChatMessageEvent, NoticeEvent):
+class ServiceMessageEvent(NoticeEvent, model.Message):
+    """通过 Telegram 消息传递的服务通知。"""
+
     service_type: ClassVar[str]
+    _service_events: ClassVar[dict[str, type["ServiceMessageEvent"]]] = {}
+
+    @classmethod
+    @override
+    def __pydantic_init_subclass__(cls, **kwargs: object) -> None:
+        super().__pydantic_init_subclass__(**kwargs)
+        if "service_type" in vars(cls):
+            cls._service_events[cls.service_type] = cls
 
     @override
     def get_event_name(self) -> str:
         return self._name if self._name != "notice" else f"notice.{self.service_type}"
+
+    @override
+    def get_user(self) -> model.User | None:
+        return self.from_
+
+    @override
+    def get_target(self) -> ChatTarget | GuestTarget:
+        if self.guest_query_id:
+            return GuestTarget(self.guest_query_id)
+        return ChatTarget.from_message(self)
+
+    @override
+    def get_session_id(self) -> str:
+        return ChatTarget.message_session_id(self)
 
 
 class PinnedMessageEvent(ServiceMessageEvent):
@@ -294,20 +301,22 @@ class WebAppDataEvent(ServiceMessageEvent):
     service_type = "web_app_data"
 
 
-_SERVICE_EVENTS = {
-    event.service_type: event for event in ServiceMessageEvent.__subclasses__()
-}
-
-
-class ChatMemberUpdatedEvent(_FromUserEvent, _ChatNotice, model.ChatMemberUpdated):
+class ChatMemberUpdatedEvent(ChatNoticeEvent, model.ChatMemberUpdated):
+    _update_field = "chat_member"
     _name = "notice.chat_member.updated"
+
+    @override
+    def get_user(self) -> model.User:
+        return self.from_
 
 
 class MyChatMemberUpdatedEvent(ChatMemberUpdatedEvent):
+    _update_field = "my_chat_member"
     _name = "notice.my_chat_member.updated"
 
 
 class PollEvent(NoticeEvent, model.Poll):
+    _update_field = "poll"
     _name = "notice.poll"
 
     @override
@@ -316,7 +325,12 @@ class PollEvent(NoticeEvent, model.Poll):
 
 
 class PollAnswerEvent(NoticeEvent, model.PollAnswer):
+    _update_field = "poll_answer"
     _name = "notice.poll_answer"
+
+    @override
+    def get_user(self) -> model.User | None:
+        return self.user
 
     @override
     def get_session_id(self) -> str:
@@ -325,10 +339,16 @@ class PollAnswerEvent(NoticeEvent, model.PollAnswer):
 
 
 class BusinessConnectionEvent(NoticeEvent, model.BusinessConnection):
+    _update_field = "business_connection"
     _name = "notice.business_connection"
 
+    @override
+    def get_user(self) -> model.User:
+        return self.user
 
-class BusinessMessagesDeletedEvent(_ChatNotice, model.BusinessMessagesDeleted):
+
+class BusinessMessagesDeletedEvent(ChatNoticeEvent, model.BusinessMessagesDeleted):
+    _update_field = "deleted_business_messages"
     _name = "notice.deleted_business_messages"
 
     @override
@@ -338,47 +358,83 @@ class BusinessMessagesDeletedEvent(_ChatNotice, model.BusinessMessagesDeleted):
         )
 
 
-class MessageReactionUpdatedEvent(_ChatNotice, model.MessageReactionUpdated):
+class MessageReactionUpdatedEvent(ChatNoticeEvent, model.MessageReactionUpdated):
+    _update_field = "message_reaction"
     _name = "notice.message_reaction"
 
     @override
+    def get_user(self) -> model.User | None:
+        return self.user
+
+    @override
     def get_session_id(self) -> str:
-        return self.get_target().session_id(self.chat.type, self.user, self.actor_chat)
+        return self.get_target().session_id(
+            self.chat.type, self.get_user(), self.actor_chat
+        )
 
 
-class MessageReactionCountUpdatedEvent(_ChatNotice, model.MessageReactionCountUpdated):
+class MessageReactionCountUpdatedEvent(
+    ChatNoticeEvent, model.MessageReactionCountUpdated
+):
+    _update_field = "message_reaction_count"
     _name = "notice.message_reaction_count"
 
 
-class PaidMediaPurchasedEvent(_FromUserEvent, NoticeEvent, model.PaidMediaPurchased):
+class PaidMediaPurchasedEvent(NoticeEvent, model.PaidMediaPurchased):
+    _update_field = "purchased_paid_media"
     _name = "notice.purchased_paid_media"
 
+    @override
+    def get_user(self) -> model.User:
+        return self.from_
 
-class ChatBoostUpdatedEvent(_ChatNotice, model.ChatBoostUpdated):
+
+class ChatBoostUpdatedEvent(ChatNoticeEvent, model.ChatBoostUpdated):
+    _update_field = "chat_boost"
     _name = "notice.chat_boost"
 
     @property
     def user(self) -> model.User | None:
         return self.boost.source.user
 
+    @override
+    def get_user(self) -> model.User | None:
+        return self.user
 
-class ChatBoostRemovedEvent(_ChatNotice, model.ChatBoostRemoved):
+
+class ChatBoostRemovedEvent(ChatNoticeEvent, model.ChatBoostRemoved):
+    _update_field = "removed_chat_boost"
     _name = "notice.removed_chat_boost"
 
     @property
     def user(self) -> model.User | None:
         return self.source.user
 
+    @override
+    def get_user(self) -> model.User | None:
+        return self.user
+
 
 class ManagedBotUpdatedEvent(NoticeEvent, model.ManagedBotUpdated):
+    _update_field = "managed_bot"
     _name = "notice.managed_bot"
+
+    @override
+    def get_user(self) -> model.User:
+        return self.user
 
 
 class BotSubscriptionUpdatedEvent(NoticeEvent, model.BotSubscriptionUpdated):
+    _update_field = "subscription"
     _name = "notice.subscription"
 
+    @override
+    def get_user(self) -> model.User:
+        return self.user
 
-class MessageGenerationStoppedEvent(_ChatNotice, model.MessageGenerationStopped):
+
+class MessageGenerationStoppedEvent(ChatNoticeEvent, model.MessageGenerationStopped):
+    _update_field = "stopped_message_generation"
     _name = "notice.stopped_message_generation"
 
     @override

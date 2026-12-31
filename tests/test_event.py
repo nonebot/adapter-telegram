@@ -5,7 +5,12 @@ from pathlib import Path
 import pytest
 
 from nonebot.adapters.telegram import Event, event, model
-from nonebot.adapters.telegram.event import ChatTarget, GuestTarget
+from nonebot.adapters.telegram.event import (
+    ChatTarget,
+    GuestTarget,
+    ChatNoticeEvent,
+    BaseMessageEvent,
+)
 
 USER = {"id": 42, "is_bot": False, "first_name": "Alice"}
 CHAT = {"id": 42, "type": "private"}
@@ -22,6 +27,10 @@ MEMBERSHIP = {
 }
 
 
+def test_all_update_fields_have_event_routes():
+    assert set(Event._update_events) == model.Update.model_fields.keys() - {"update_id"}
+
+
 def test_from_update_preserves_the_validated_payload():
     update = model.Update.model_validate(
         {"update_id": 1, "message": {**MESSAGE, "text": "before"}}
@@ -29,6 +38,7 @@ def test_from_update_preserves_the_validated_payload():
     parsed = Event.from_update(update)
     assert isinstance(parsed, event.PrivateMessageEvent)
     assert parsed.telegram_model is update
+    assert parsed.get_user() is update.message.from_
     assert parsed.get_user_id() == "42"
     assert parsed.get_target() == ChatTarget(42)
     parsed.message.clear()
@@ -172,6 +182,17 @@ def test_legacy_updates():
             "notice.poll_answer",
             "poll_p_chat-7",
         ),
+        (
+            "poll_answer",
+            {
+                "poll_id": "p",
+                "user": USER,
+                "option_ids": [0],
+                "option_persistent_ids": ["a"],
+            },
+            "notice.poll_answer",
+            "poll_p_42",
+        ),
         ("my_chat_member", MEMBERSHIP, "notice.my_chat_member.updated", "group_-7_42"),
         ("chat_member", MEMBERSHIP, "notice.chat_member.updated", "group_-7_42"),
         (
@@ -233,6 +254,28 @@ def test_update_routes(key, payload, name, session):
     )
 
 
+def test_reaction_on_behalf_of_channel():
+    parsed = Event.from_update(
+        {
+            "update_id": 1,
+            "message_reaction": {
+                "chat": GROUP,
+                "message_id": 7,
+                "date": 1,
+                "actor_chat": {"id": -8, "type": "channel"},
+                "old_reaction": [],
+                "new_reaction": [{"type": "paid"}],
+            },
+        }
+    )
+    assert isinstance(parsed, ChatNoticeEvent)
+    assert parsed.get_target() == ChatTarget(-7)
+    assert parsed.get_user() is None
+    with pytest.raises(ValueError, match="no user"):
+        parsed.get_user_id()
+    assert parsed.get_session_id() == "group_-7_chat-8"
+
+
 @pytest.mark.parametrize(
     ("key", "extra", "session"),
     [
@@ -276,21 +319,29 @@ def test_inaccessible_callback_uses_chat_and_clicking_user():
 
 
 @pytest.mark.parametrize(
-    ("context", "session", "target"),
+    ("context", "scene", "session", "target"),
     [
         (
             {"is_topic_message": True, "message_thread_id": 9},
+            event.PrivateChatEvent,
             "private_42_thread9",
             ChatTarget(42, message_thread_id=9),
         ),
         (
             {"chat": GROUP, "is_topic_message": True, "message_thread_id": 9},
+            event.ForumTopicEvent,
             "group_-7_thread9_42",
             ChatTarget(-7, message_thread_id=9),
         ),
-        ({"chat": GROUP, "message_thread_id": 9}, "group_-7_42", ChatTarget(-7)),
+        (
+            {"chat": GROUP, "message_thread_id": 9},
+            event.GroupChatEvent,
+            "group_-7_42",
+            ChatTarget(-7),
+        ),
         (
             {"business_connection_id": "ac", "message_thread_id": 9},
+            event.PrivateChatEvent,
             "business_ac_private_42_thread9",
             ChatTarget(42, message_thread_id=9, business_connection_id="ac"),
         ),
@@ -299,21 +350,38 @@ def test_inaccessible_callback_uses_chat_and_clicking_user():
                 "chat": {**GROUP, "is_direct_messages": True},
                 "direct_messages_topic": {"topic_id": 3, "user": USER},
             },
+            event.GroupChatEvent,
             "group_-7_direct3_42",
             ChatTarget(-7, direct_messages_topic_id=3),
         ),
     ],
 )
-def test_topic_session(context, session, target):
+def test_topic_session(context, scene, session, target):
     payload = {**MESSAGE, **context, "text": "Hi"}
     received = Event.parse_event({"update_id": 1, "message": payload})
     edited = Event.parse_event(
         {"update_id": 2, "edited_message": {**payload, "edit_date": 2}}
     )
+    button_message = {**payload, "from": {**USER, "id": 99, "is_bot": True}}
     callback = Event.parse_event(
-        {"update_id": 3, "callback_query": {**QUERY, "message": payload}}
+        {"update_id": 3, "callback_query": {**QUERY, "message": button_message}}
     )
+    assert isinstance(received, BaseMessageEvent)
+    assert isinstance(edited, BaseMessageEvent)
+    assert isinstance(received, event.MessageEvent)
+    assert isinstance(edited, event.EditedMessageEvent)
+    assert not isinstance(edited, event.MessageEvent)
+    assert isinstance(received, scene)
+    assert isinstance(edited, scene)
+    if scene is event.ForumTopicEvent:
+        assert isinstance(received, event.GroupMessageEvent)
+        assert isinstance(edited, event.GroupEditedMessageEvent)
+        assert isinstance(edited, event.GroupChatEvent)
+    else:
+        assert not isinstance(received, event.ForumTopicEvent)
+        assert not isinstance(edited, event.ForumTopicEvent)
     for parsed in (received, edited, callback):
+        assert parsed.get_user().id == 42
         assert parsed.get_session_id() == session
         assert parsed.get_target() == target
         assert parsed.message_thread_id == context.get("message_thread_id")
@@ -363,6 +431,8 @@ def test_message_context(key, extra, expected, session):
     assert isinstance(parsed, expected)
     assert parsed.get_plaintext() == "hello"
     assert parsed.get_session_id() == session
+    if payload["chat"]["type"] == "channel":
+        assert isinstance(parsed, event.ChannelEvent)
     if key == "guest_message":
         assert parsed.get_target() == GuestTarget("q")
 
@@ -388,6 +458,8 @@ def test_message_context(key, extra, expected, session):
 def test_service_message(field, value, name):
     parsed = Event.parse_event({"update_id": 1, "message": {**MESSAGE, field: value}})
     assert isinstance(parsed, event.ServiceMessageEvent)
+    assert isinstance(parsed, event.NoticeEvent)
+    assert not isinstance(parsed, BaseMessageEvent)
     assert parsed.get_target() == ChatTarget(42)
     assert parsed.get_event_name() == name
     assert parsed.get_user_id() == "42"
@@ -395,11 +467,22 @@ def test_service_message(field, value, name):
 
 
 def test_inaccessible_pinned_message():
-    pinned = {"chat": CHAT, "date": 0, "message_id": 7}
+    pinned = {"chat": GROUP, "date": 0, "message_id": 7}
     parsed = Event.parse_event(
-        {"update_id": 2, "message": {**MESSAGE, "pinned_message": pinned}}
+        {
+            "update_id": 2,
+            "message": {
+                **MESSAGE,
+                "chat": GROUP,
+                "is_topic_message": True,
+                "message_thread_id": 9,
+                "pinned_message": pinned,
+            },
+        }
     )
     assert isinstance(parsed, event.PinnedMessageEvent)
+    assert parsed.get_target() == ChatTarget(-7, message_thread_id=9)
+    assert parsed.get_session_id() == "group_-7_thread9_42"
     assert parsed.pinned_message.message_id == 7
     with pytest.raises(ValueError, match="no message"):
         parsed.get_message()

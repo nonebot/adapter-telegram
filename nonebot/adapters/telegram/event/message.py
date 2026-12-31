@@ -1,14 +1,33 @@
+from typing import ClassVar
 from typing_extensions import override
 
 from .. import model
 from .base import Event, ChatTarget, GuestTarget
+from .notice import ServiceMessageEvent
 from ..message import Message
 
 
-class _ChatMessageEvent(Event, model.Message):
-    @property
+class BaseMessageEvent(Event, model.Message):
+    """新消息和编辑消息的共同基类。"""
+
+    message: Message
+    original_message: Message
+    _subtypes: ClassVar[dict[type["BaseMessageEvent"], type["BaseMessageEvent"]]]
+
+    @classmethod
     @override
-    def _sender(self) -> model.User | None:
+    def __pydantic_init_subclass__(cls, **kwargs: object) -> None:
+        super().__pydantic_init_subclass__(**kwargs)
+        # 组合事件的两个直接基类分别是聊天场景和消息行为。
+        if len(cls.__bases__) == 2:
+            scene, action = cls.__bases__
+            if issubclass(scene, BaseMessageEvent) and issubclass(
+                action, BaseMessageEvent
+            ):
+                action._subtypes[scene] = cls
+
+    @override
+    def get_user(self) -> model.User | None:
         return self.from_
 
     @override
@@ -19,15 +38,7 @@ class _ChatMessageEvent(Event, model.Message):
 
     @override
     def get_session_id(self) -> str:
-        session = ChatTarget.from_message(self).session_id(
-            self.chat.type, self.from_, self.sender_chat
-        )
-        return f"guest_{session}" if self.guest_query_id else session
-
-
-class _MessageEvent(_ChatMessageEvent):
-    message: Message
-    original_message: Message
+        return ChatTarget.message_session_id(self)
 
     @classmethod
     @override
@@ -38,18 +49,23 @@ class _MessageEvent(_ChatMessageEvent):
 
     @classmethod
     def from_message(cls, source: model.Message) -> Event:
-        from .notice import _SERVICE_EVENTS
-
         for key in source.model_fields_set:
-            service = _SERVICE_EVENTS.get(key)
+            service = ServiceMessageEvent._service_events.get(key)
             if service is not None and vars(source)[key] is not None:
                 return service._from_payload(source)
 
-        if cls in (MessageEvent, EditedMessageEvent):
-            chat_type = source.chat.type
-            if chat_type in ("group", "supergroup"):
-                chat_type = "forum_topic" if source.is_topic_message else "group"
-            cls = _MESSAGE_EVENTS[chat_type][cls is EditedMessageEvent]
+        # 只有声明了子类表的消息入口需要分发，业务消息等已有明确类型。
+        if "_subtypes" in vars(cls):
+            match source.chat.type:
+                case "private":
+                    scene = PrivateChatEvent
+                case "group" | "supergroup":
+                    scene = (
+                        ForumTopicEvent if source.is_topic_message else GroupChatEvent
+                    )
+                case "channel":
+                    scene = ChannelEvent
+            cls = cls._subtypes[scene]
         original = Message.from_telegram(source)
         return cls._from_payload(
             source, message=original.copy(), original_message=original
@@ -68,7 +84,25 @@ class _MessageEvent(_ChatMessageEvent):
         )
 
 
-class MessageEvent(_MessageEvent):
+class PrivateChatEvent(BaseMessageEvent):
+    """私聊中的新消息和编辑消息。"""
+
+
+class GroupChatEvent(BaseMessageEvent):
+    """群聊中的新消息和编辑消息，包括论坛话题。"""
+
+
+class ForumTopicEvent(GroupChatEvent):
+    """群内论坛话题中的新消息和编辑消息。"""
+
+
+class ChannelEvent(BaseMessageEvent):
+    """频道中的新消息和编辑消息。"""
+
+
+class MessageEvent(BaseMessageEvent):
+    _update_field = "message"
+    _subtypes: ClassVar[dict[type[BaseMessageEvent], type[BaseMessageEvent]]] = {}
     _type = _name = "message"
     _tome: bool = False
 
@@ -77,27 +111,30 @@ class MessageEvent(_MessageEvent):
         return self._tome or self.chat.type == "private"
 
 
-class PrivateMessageEvent(MessageEvent):
+class PrivateMessageEvent(PrivateChatEvent, MessageEvent):
     _name = "message.private"
 
 
-class GroupMessageEvent(MessageEvent):
+class GroupMessageEvent(GroupChatEvent, MessageEvent):
     _name = "message.group"
 
 
-class ForumTopicMessageEvent(GroupMessageEvent):
+class ForumTopicMessageEvent(ForumTopicEvent, GroupMessageEvent):
     _name = "message.group.forum_topic"
 
 
-class ChannelPostEvent(MessageEvent):
+class ChannelPostEvent(ChannelEvent, MessageEvent):
+    _update_field = "channel_post"
     _name = "message.channel_post"
 
 
 class BusinessMessageEvent(MessageEvent):
+    _update_field = "business_message"
     _name = "message.business"
 
 
 class GuestMessageEvent(MessageEvent):
+    _update_field = "guest_message"
     _name = "message.guest"
 
     @override
@@ -109,34 +146,30 @@ class GuestMessageEvent(MessageEvent):
         return GuestTarget(self.guest_query_id) if self.guest_query_id else None
 
 
-class EditedMessageEvent(_MessageEvent):
+class EditedMessageEvent(BaseMessageEvent):
+    _update_field = "edited_message"
+    _subtypes: ClassVar[dict[type[BaseMessageEvent], type[BaseMessageEvent]]] = {}
     _type = "edit_message"
     _name = "edited_message"
 
 
-class PrivateEditedMessageEvent(EditedMessageEvent):
+class PrivateEditedMessageEvent(PrivateChatEvent, EditedMessageEvent):
     _name = "edited_message.private"
 
 
-class GroupEditedMessageEvent(EditedMessageEvent):
+class GroupEditedMessageEvent(GroupChatEvent, EditedMessageEvent):
     _name = "edited_message.group"
 
 
-class ForumTopicEditedMessageEvent(GroupEditedMessageEvent):
+class ForumTopicEditedMessageEvent(ForumTopicEvent, GroupEditedMessageEvent):
     _name = "edited_message.group.forum_topic"
 
 
-class EditedChannelPostEvent(EditedMessageEvent):
+class EditedChannelPostEvent(ChannelEvent, EditedMessageEvent):
+    _update_field = "edited_channel_post"
     _name = "edited_message.channel_post"
 
 
 class EditedBusinessMessageEvent(EditedMessageEvent):
+    _update_field = "edited_business_message"
     _name = "edited_message.business"
-
-
-_MESSAGE_EVENTS = {
-    "private": (PrivateMessageEvent, PrivateEditedMessageEvent),
-    "group": (GroupMessageEvent, GroupEditedMessageEvent),
-    "forum_topic": (ForumTopicMessageEvent, ForumTopicEditedMessageEvent),
-    "channel": (ChannelPostEvent, EditedChannelPostEvent),
-}
