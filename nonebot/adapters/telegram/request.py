@@ -1,15 +1,16 @@
-import json
+from typing import Literal, Annotated
 from collections.abc import Mapping
 
-from pydantic import JsonValue
+from pydantic import Field, BaseModel, JsonValue, TypeAdapter, ValidationError
 from pydantic_core import to_json, to_jsonable_python
 
 from nonebot.utils import UNSET
 from nonebot.drivers import DEFAULT_TIMEOUT, Request, Timeout, Response
 
+from . import exception
+from .model import ResponseParameters
 from .config import BotConfig
 from .upload import Uploads, read_file, is_input_file
-from .exception import ActionFailed, NetworkError, ApiNotAvailable
 
 
 async def build_request(
@@ -62,14 +63,65 @@ async def build_request(
     )
 
 
+class ApiSuccess(BaseModel):
+    ok: Literal[True]
+    result: object
+
+
+class ApiFailure(BaseModel):
+    ok: Literal[False]
+    error_code: int | None = None
+    description: str | None = None
+    parameters: ResponseParameters | None = None
+
+    def to_exception(self, status: int) -> exception.ApiError:
+        code = self.error_code if self.error_code is not None else status
+        error: exception.ApiError
+        match code, self.parameters:
+            case _ if status == 404 or code == 404:
+                error = exception.ApiNotAvailable(self.description)
+            case _, ResponseParameters(retry_after=int() as seconds):
+                error = exception.RetryAfter(self.description, retry_after=seconds)
+            case _, ResponseParameters(migrate_to_chat_id=int() as chat_id):
+                error = exception.ChatMigrated(
+                    self.description, migrate_to_chat_id=chat_id
+                )
+            case 400, _:
+                error = exception.BadRequest(self.description)
+            case 401, _:
+                error = exception.Unauthorized(self.description)
+            case 403, _:
+                error = exception.Forbidden(self.description)
+            case 409, _:
+                error = exception.Conflict(self.description)
+            case 429, _:
+                error = exception.TooManyRequests(self.description)
+            case _ if 500 <= code < 600:
+                error = exception.ServerError(self.description)
+            case _:
+                error = exception.ActionFailed(self.description)
+        error.error_code = self.error_code
+        error.parameters = self.parameters
+        return error
+
+
+_response = TypeAdapter(Annotated[ApiSuccess | ApiFailure, Field(discriminator="ok")])
+
+
 def parse_response(response: Response) -> object:
-    """提取 Telegram API 的返回值，保留 NoneBot Hook 处理前的原始数据。"""
-    if not response.content:
-        raise ValueError("Empty response")
-    if 200 <= response.status_code < 300:
-        return json.loads(response.content)["result"]
-    if 400 <= response.status_code < 404:
-        raise ActionFailed(json.loads(response.content)["description"])
-    if response.status_code == 404:
-        raise ApiNotAvailable
-    raise NetworkError(f"Received unexpected {response.status_code} {response.content}")
+    """解析 Telegram 响应外层，保留原始 result 供 NoneBot Hook 使用。"""
+    status = response.status_code
+    try:
+        body = _response.validate_json(response.content or b"")
+    except ValidationError as exc:
+        if status == 404:
+            raise exception.ApiNotAvailable from exc
+        raise exception.NetworkError(
+            "Invalid Telegram response", status_code=status
+        ) from exc
+
+    if isinstance(body, ApiFailure):
+        raise body.to_exception(status)
+    if not 200 <= status < 300:
+        raise exception.NetworkError("Unexpected HTTP status", status_code=status)
+    return body.result
