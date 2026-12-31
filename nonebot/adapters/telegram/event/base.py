@@ -72,11 +72,20 @@ class Event(BaseEvent):
     telegram_model: model.Update | None = None
     _type: ClassVar[str]
     _name: ClassVar[str]
+    _update_field: ClassVar[str]
+    _update_events: ClassVar[dict[str, type["Event"]]] = {}
+
+    @classmethod
+    @override
+    def __pydantic_init_subclass__(cls, **kwargs: object) -> None:
+        super().__pydantic_init_subclass__(**kwargs)
+        # 只注册本类声明的字段，避免私聊、群聊等子类覆盖 message 路由。
+        if "_update_field" in vars(cls):
+            cls._update_events[cls._update_field] = cls
 
     @staticmethod
     def from_update(update: model.Update | dict[str, object]) -> "Event":
         """直接使用轮询返回的 Update，或校验 Webhook 收到的字典。"""
-        from . import _UPDATE_EVENTS
         from .message import _MessageEvent
 
         raw = None
@@ -84,7 +93,7 @@ class Event(BaseEvent):
             raw = update
             update = model.Update.model_validate(raw)
         for key in update.model_fields_set:
-            event_type = _UPDATE_EVENTS.get(key)
+            event_type = Event._update_events.get(key)
             if event_type is None:
                 continue
             payload = vars(update)[key]

@@ -43,6 +43,14 @@ class _ChatNotice(NoticeEvent):
 
 class ServiceMessageEvent(_ChatMessageEvent, NoticeEvent):
     service_type: ClassVar[str]
+    _service_events: ClassVar[dict[str, type["ServiceMessageEvent"]]] = {}
+
+    @classmethod
+    @override
+    def __pydantic_init_subclass__(cls, **kwargs: object) -> None:
+        super().__pydantic_init_subclass__(**kwargs)
+        if "service_type" in vars(cls):
+            cls._service_events[cls.service_type] = cls
 
     @override
     def get_event_name(self) -> str:
@@ -294,20 +302,18 @@ class WebAppDataEvent(ServiceMessageEvent):
     service_type = "web_app_data"
 
 
-_SERVICE_EVENTS = {
-    event.service_type: event for event in ServiceMessageEvent.__subclasses__()
-}
-
-
 class ChatMemberUpdatedEvent(_FromUserEvent, _ChatNotice, model.ChatMemberUpdated):
+    _update_field = "chat_member"
     _name = "notice.chat_member.updated"
 
 
 class MyChatMemberUpdatedEvent(ChatMemberUpdatedEvent):
+    _update_field = "my_chat_member"
     _name = "notice.my_chat_member.updated"
 
 
 class PollEvent(NoticeEvent, model.Poll):
+    _update_field = "poll"
     _name = "notice.poll"
 
     @override
@@ -316,6 +322,7 @@ class PollEvent(NoticeEvent, model.Poll):
 
 
 class PollAnswerEvent(NoticeEvent, model.PollAnswer):
+    _update_field = "poll_answer"
     _name = "notice.poll_answer"
 
     @override
@@ -325,10 +332,12 @@ class PollAnswerEvent(NoticeEvent, model.PollAnswer):
 
 
 class BusinessConnectionEvent(NoticeEvent, model.BusinessConnection):
+    _update_field = "business_connection"
     _name = "notice.business_connection"
 
 
 class BusinessMessagesDeletedEvent(_ChatNotice, model.BusinessMessagesDeleted):
+    _update_field = "deleted_business_messages"
     _name = "notice.deleted_business_messages"
 
     @override
@@ -339,6 +348,7 @@ class BusinessMessagesDeletedEvent(_ChatNotice, model.BusinessMessagesDeleted):
 
 
 class MessageReactionUpdatedEvent(_ChatNotice, model.MessageReactionUpdated):
+    _update_field = "message_reaction"
     _name = "notice.message_reaction"
 
     @override
@@ -347,14 +357,17 @@ class MessageReactionUpdatedEvent(_ChatNotice, model.MessageReactionUpdated):
 
 
 class MessageReactionCountUpdatedEvent(_ChatNotice, model.MessageReactionCountUpdated):
+    _update_field = "message_reaction_count"
     _name = "notice.message_reaction_count"
 
 
 class PaidMediaPurchasedEvent(_FromUserEvent, NoticeEvent, model.PaidMediaPurchased):
+    _update_field = "purchased_paid_media"
     _name = "notice.purchased_paid_media"
 
 
 class ChatBoostUpdatedEvent(_ChatNotice, model.ChatBoostUpdated):
+    _update_field = "chat_boost"
     _name = "notice.chat_boost"
 
     @property
@@ -363,6 +376,7 @@ class ChatBoostUpdatedEvent(_ChatNotice, model.ChatBoostUpdated):
 
 
 class ChatBoostRemovedEvent(_ChatNotice, model.ChatBoostRemoved):
+    _update_field = "removed_chat_boost"
     _name = "notice.removed_chat_boost"
 
     @property
@@ -371,14 +385,17 @@ class ChatBoostRemovedEvent(_ChatNotice, model.ChatBoostRemoved):
 
 
 class ManagedBotUpdatedEvent(NoticeEvent, model.ManagedBotUpdated):
+    _update_field = "managed_bot"
     _name = "notice.managed_bot"
 
 
 class BotSubscriptionUpdatedEvent(NoticeEvent, model.BotSubscriptionUpdated):
+    _update_field = "subscription"
     _name = "notice.subscription"
 
 
 class MessageGenerationStoppedEvent(_ChatNotice, model.MessageGenerationStopped):
+    _update_field = "stopped_message_generation"
     _name = "notice.stopped_message_generation"
 
     @override

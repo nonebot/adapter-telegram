@@ -9,6 +9,7 @@ class RequestEvent(Event):
 
 
 class ChatJoinRequestEvent(_FromUserEvent, RequestEvent, model.ChatJoinRequest):
+    _update_field = "chat_join_request"
     _name = "request.chat_join"
 
     @override
@@ -21,8 +22,10 @@ class ChatJoinRequestEvent(_FromUserEvent, RequestEvent, model.ChatJoinRequest):
 
 
 class ShippingQueryEvent(_FromUserEvent, RequestEvent, model.ShippingQuery):
+    _update_field = "shipping_query"
     _name = "request.shipping_query"
 
 
 class PreCheckoutQueryEvent(_FromUserEvent, RequestEvent, model.PreCheckoutQuery):
+    _update_field = "pre_checkout_query"
     _name = "request.pre_checkout_query"

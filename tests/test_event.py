@@ -22,6 +22,10 @@ MEMBERSHIP = {
 }
 
 
+def test_all_update_fields_have_event_routes():
+    assert set(Event._update_events) == model.Update.model_fields.keys() - {"update_id"}
+
+
 def test_from_update_preserves_the_validated_payload():
     update = model.Update.model_validate(
         {"update_id": 1, "message": {**MESSAGE, "text": "before"}}

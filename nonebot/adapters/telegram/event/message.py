@@ -38,10 +38,10 @@ class _MessageEvent(_ChatMessageEvent):
 
     @classmethod
     def from_message(cls, source: model.Message) -> Event:
-        from .notice import _SERVICE_EVENTS
+        from .notice import ServiceMessageEvent
 
         for key in source.model_fields_set:
-            service = _SERVICE_EVENTS.get(key)
+            service = ServiceMessageEvent._service_events.get(key)
             if service is not None and vars(source)[key] is not None:
                 return service._from_payload(source)
 
@@ -69,6 +69,7 @@ class _MessageEvent(_ChatMessageEvent):
 
 
 class MessageEvent(_MessageEvent):
+    _update_field = "message"
     _type = _name = "message"
     _tome: bool = False
 
@@ -90,14 +91,17 @@ class ForumTopicMessageEvent(GroupMessageEvent):
 
 
 class ChannelPostEvent(MessageEvent):
+    _update_field = "channel_post"
     _name = "message.channel_post"
 
 
 class BusinessMessageEvent(MessageEvent):
+    _update_field = "business_message"
     _name = "message.business"
 
 
 class GuestMessageEvent(MessageEvent):
+    _update_field = "guest_message"
     _name = "message.guest"
 
     @override
@@ -110,6 +114,7 @@ class GuestMessageEvent(MessageEvent):
 
 
 class EditedMessageEvent(_MessageEvent):
+    _update_field = "edited_message"
     _type = "edit_message"
     _name = "edited_message"
 
@@ -127,10 +132,12 @@ class ForumTopicEditedMessageEvent(GroupEditedMessageEvent):
 
 
 class EditedChannelPostEvent(EditedMessageEvent):
+    _update_field = "edited_channel_post"
     _name = "edited_message.channel_post"
 
 
 class EditedBusinessMessageEvent(EditedMessageEvent):
+    _update_field = "edited_business_message"
     _name = "edited_message.business"
 
 

@@ -14,6 +14,7 @@ class InlineEvent(Event):
 
 
 class InlineQueryEvent(_FromUserEvent, InlineEvent, model.InlineQuery):
+    _update_field = "inline_query"
     _name = "inline.query"
 
     @override
@@ -22,6 +23,7 @@ class InlineQueryEvent(_FromUserEvent, InlineEvent, model.InlineQuery):
 
 
 class ChosenInlineResultEvent(_FromUserEvent, InlineEvent, model.ChosenInlineResult):
+    _update_field = "chosen_inline_result"
     _name = "inline.chosen_result"
 
     @override
@@ -30,6 +32,7 @@ class ChosenInlineResultEvent(_FromUserEvent, InlineEvent, model.ChosenInlineRes
 
 
 class CallbackQueryEvent(_FromUserEvent, InlineEvent, model.CallbackQuery):
+    _update_field = "callback_query"
     _name = "inline.callback_query"
 
     @property
@@ -78,6 +81,7 @@ class CallbackQueryEvent(_FromUserEvent, InlineEvent, model.CallbackQuery):
 
 
 class WidgetQueryEvent(_FromUserEvent, InlineEvent, model.WidgetQuery):
+    _update_field = "widget_query"
     _name = "inline.widget_query"
 
     @override
@@ -96,6 +100,7 @@ class WidgetQueryEvent(_FromUserEvent, InlineEvent, model.WidgetQuery):
 
 
 class SharedWidgetQueryEvent(_FromUserEvent, InlineEvent, model.SharedWidgetQuery):
+    _update_field = "shared_widget_query"
     _name = "inline.shared_widget_query"
 
     @override
