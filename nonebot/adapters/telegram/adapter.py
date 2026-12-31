@@ -22,6 +22,7 @@ from nonebot.adapters import Adapter as BaseAdapter
 
 from .bot import Bot
 from .event import Event
+from .model import Update
 from .config import AdapterConfig
 from .exception import ActionFailed, NetworkError, ApiNotAvailable
 
@@ -80,9 +81,14 @@ class Adapter(BaseAdapter):
     def get_name(cls) -> str:
         return "Telegram"
 
-    async def __handle_update(self, bot: Bot, update: dict[str, Any]):
+    def _dispatch_update(self, bot: Bot, update: Update | dict[str, object]) -> None:
+        task = asyncio.create_task(self.__handle_update(bot, update))
+        self.tasks.add(task)
+        task.add_done_callback(self.tasks.discard)
+
+    async def __handle_update(self, bot: Bot, update: Update | dict[str, object]):
         try:
-            event = Event.parse_event(update)
+            event = Event.from_update(update)
         except Exception as e:
             log("ERROR", f"Error when parsing event {update}", e)
             return
@@ -135,18 +141,9 @@ class Adapter(BaseAdapter):
                     timeout=30,
                     allowed_updates=bot.bot_config.allowed_updates,
                 )
-                if update_offset is not None:
-                    for update in updates:
-                        update_offset = update.update_id + 1
-                        task = asyncio.create_task(
-                            self.__handle_update(
-                                bot, update.model_dump(by_alias=True, exclude_none=True)
-                            )
-                        )
-                        self.tasks.add(task)
-                        task.add_done_callback(self.tasks.discard)
-                elif updates:
-                    update_offset = updates[0].update_id
+                for update in updates:
+                    self._dispatch_update(bot, update)
+                    update_offset = update.update_id + 1
             except Exception as e:
                 log("ERROR", f"Get updates for bot {bot.self_id} failed", e)
                 await asyncio.sleep(5)
@@ -171,10 +168,7 @@ class Adapter(BaseAdapter):
             bot = cast(Bot, bot)
             if bot.secret_token == token:
                 if request.content:
-                    update: dict = json.loads(request.content)
-                    task = asyncio.create_task(self.__handle_update(bot, update))
-                    self.tasks.add(task)
-                    task.add_done_callback(self.tasks.discard)
+                    self._dispatch_update(bot, json.loads(request.content))
                 return Response(204)
         return Response(401)
 

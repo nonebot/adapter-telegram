@@ -24,6 +24,33 @@ await bot.set_my_settings(callback_query_mode="default")
 - 回复消息使用 `Reply(message_id)` 或 `reply_parameters=ReplyParameters(message_id=...)`。投票的正确选项改用 `correct_option_ids` 列表。
 - 接收访客消息时，`bot.send(event, "你好")` 会通过 `answerGuestQuery` 回答。其他结果类型可以直接用 `bot.answer_guest_query(guest_query_id=..., result=...)`。
 
+## 事件和回复目标
+
+轮询和 Webhook 都通过 `Event.from_update(update)` 构造事件，支持 `model.Update` 和原始更新字典。`Event.parse_event(raw)` 仍可用于解析字典。事件类继续从 `nonebot.adapters.telegram.event` 导入。
+
+处理函数可以通过参数类型选择事件范围：
+
+- `BaseMessageEvent` 包含新消息 `MessageEvent` 和编辑消息 `EditedMessageEvent`，都提供 `message` 和 `original_message`。
+- `ChatNoticeEvent` 表示带有 `chat` 的顶层通知，例如群成员变动和消息反应。置顶、入群等通过消息传递的服务通知属于 `ServiceMessageEvent`。两者都属于 `NoticeEvent`。
+
+`event.get_user()` 返回触发事件的 `model.User`。以频道身份操作等没有对应用户的场景会返回 `None`，此时 `event.get_user_id()` 仍会抛出 `ValueError`。
+
+通常直接调用 `await bot.send(event, message)`。适配器会沿用原聊天、业务连接和话题。需要区分回复方式时，使用 `event.get_target()`：
+
+```python
+from nonebot.adapters.telegram.event import ChatTarget, GuestTarget
+
+match event.get_target():
+    case ChatTarget(chat_id=chat_id):
+        await bot.send(event, f"当前聊天：{chat_id}")
+    case GuestTarget():
+        await bot.send(event, "收到访客消息")
+    case None:
+        return
+```
+
+按钮回调的回复目标来自按钮所在的消息，会话身份来自点击按钮的用户。群聊中的 `got` 会等待同一用户在同一话题回复。仅有 `inline_message_id` 的回调使用 `bot.answer_callback_query` 回应。
+
 ## 使用强类型消息段
 
 从 `nonebot.adapters.telegram.message` 导入具体类型，直接构造消息段并用 `+` 组合：
